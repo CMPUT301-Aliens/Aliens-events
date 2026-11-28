@@ -32,19 +32,24 @@ import kotlinx.coroutines.launch
 fun CampsiteDetailsScreen(
     campsite: Campsite,
     onBack: () -> Unit,
-    onRateCampsite: (Int, String, () -> Unit, (String) -> Unit) -> Unit
+    isAdmin: Boolean = false,
+    onDeleteReview: (Review, () -> Unit, (String) -> Unit) -> Unit = { _, _, _ -> },
+    onRateCampsite: (Int, String, () -> Unit, (String) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showRateDialog by remember { mutableStateOf(false) }
     var reviews by remember { mutableStateOf<List<Review>>(emptyList()) }
+    var reviewToDelete by remember { mutableStateOf<Review?>(null) }
 
     LaunchedEffect(campsite.id) {
         DBConnector.db.collection("reviews")
             .whereEqualTo("campsiteId", campsite.id)
             .get()
             .addOnSuccessListener { querySnapshot ->
-                reviews = querySnapshot.toObjects(Review::class.java)
+                reviews = querySnapshot.documents.mapNotNull { doc ->
+                    doc.toObject(Review::class.java)?.copy(id = doc.id)
+                }
             }
             .addOnFailureListener {
                 // Silently ignore or log error
@@ -203,7 +208,11 @@ fun CampsiteDetailsScreen(
                 Text("No reviews yet.", style = MaterialTheme.typography.bodyMedium)
             } else {
                 reviews.forEach { review ->
-                    ReviewItem(review)
+                    ReviewItem(
+                        review = review,
+                        isAdmin = isAdmin,
+                        onDeleteClick = { reviewToDelete = review }
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
@@ -234,6 +243,38 @@ fun CampsiteDetailsScreen(
                                 }
                             }
                         )
+                    }
+                }
+            )
+        }
+
+        if (reviewToDelete != null) {
+            AlertDialog(
+                onDismissRequest = { reviewToDelete = null },
+                title = { Text("Remove Rating?") },
+                text = { Text("This rating will be permanently removed.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val review = reviewToDelete!!
+                        onDeleteReview(review, {
+                            reviewToDelete = null
+                            reviews = reviews.filter { it.id != review.id }
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Rating removed successfully!")
+                            }
+                        }, { errorMsg ->
+                            reviewToDelete = null
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Error: $errorMsg")
+                            }
+                        })
+                    }) {
+                        Text("Confirm", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { reviewToDelete = null }) {
+                        Text("Cancel")
                     }
                 }
             )
@@ -333,7 +374,7 @@ fun RateCampsiteDialog(
 }
 
 @Composable
-fun ReviewItem(review: Review) {
+fun ReviewItem(review: Review, isAdmin: Boolean, onDeleteClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -367,7 +408,7 @@ fun ReviewItem(review: Review) {
                 
                 Spacer(modifier = Modifier.width(12.dp))
                 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = review.reviewerName.ifBlank { "Anonymous" },
                         style = MaterialTheme.typography.labelLarge
@@ -384,6 +425,11 @@ fun ReviewItem(review: Review) {
                             text = review.rating.toString(),
                             style = MaterialTheme.typography.bodySmall
                         )
+                    }
+                }
+                if (isAdmin) {
+                    TextButton(onClick = onDeleteClick) {
+                        Text("Remove", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
