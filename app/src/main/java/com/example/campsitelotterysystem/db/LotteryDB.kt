@@ -25,11 +25,7 @@ interface LotteryDB {
     fun getLotteriesWithUserInWaitlist(userId: String, onSuccess: (List<Lottery>) -> Unit, onFailure: (Exception) -> Unit)
 
 
-    fun getLotteryForCampsite(
-        campsiteId: String,
-        onSuccess: (Lottery?) -> Unit,
-        onFailure: (Exception) -> Unit
-    )
+
 
     fun addUserToLottery(
         userId: String,
