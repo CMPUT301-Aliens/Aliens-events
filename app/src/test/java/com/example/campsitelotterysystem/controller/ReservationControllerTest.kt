@@ -45,6 +45,36 @@ class ReservationControllerTest {
             onSuccess: (List<Reservation>) -> Unit,
             onFailure: (Exception) -> Unit
         ) = onSuccess(saved.filter { it.ownerId == ownerId })
+
+        override fun getReservationByEntrant(
+            userId: String,
+            onSuccess: (List<Reservation>) -> Unit,
+            onFailure: (Exception) -> Unit
+        ) = getReservationsByEntrant(userId, onSuccess, onFailure)
+
+        override fun getReservationByOwner(
+            ownerId: String,
+            onSuccess: (List<Reservation>) -> Unit,
+            onFailure: (Exception) -> Unit
+        ) = getReservationsByOwner(ownerId, onSuccess, onFailure)
+
+        override fun getReservationBookedDates(
+            campsiteId: String,
+            onSuccess: (List<Reservation>) -> Unit,
+            onFailure: (Exception) -> Unit
+        ) = onSuccess(saved.filter { it.campsiteId == campsiteId && it.status == "active" })
+
+        override fun updateReservationStatus(
+            reservation: Reservation,
+            onSuccess: () -> Unit,
+            onFailure: (Exception) -> Unit
+        ) = onSuccess()
+
+        override fun getReservation(
+            id: String,
+            onSuccess: (Reservation?) -> Unit,
+            onFailure: (Exception) -> Unit
+        ) = onSuccess(saved.find { it.id == id })
     }
 
     private class FakeNotificationDB : NotificationDB {
