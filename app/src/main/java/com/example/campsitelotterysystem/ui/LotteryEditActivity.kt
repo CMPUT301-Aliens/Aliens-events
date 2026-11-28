@@ -82,7 +82,14 @@ class LotteryEditActivity : ComponentActivity() {
     }
 
 }
-
+/**
+ * Shows the owner's lottery screen for a campsite (#15, #17, #32, #16, #33, #34).
+ * If the campsite has no lottery, the owner fills in the form and publishes one.
+ * If it has one, the screen shows its details, with an Edit Lottery button until registration ends.
+ *
+ * @param campsiteId the campsite the lottery is for, or null if none was given
+ * @param modifier layout changes from the screen that shows this one
+ */
 @Composable
 fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -299,7 +306,14 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
 
     }
 }
-
+/**
+ * A button that lets the owner pick a date, then a time.
+ * Shows the label, or the label with the chosen date and time once one is picked.
+ *
+ * @param label what the date is for, like "Registration start"
+ * @param value the chosen date and time, or null if none is picked yet
+ * @param onValueChange called with the new date and time when the owner presses OK
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DateTimeField(label: String, value: Date?, onValueChange: (Date) -> Unit) {
@@ -358,7 +372,15 @@ fun DateTimeField(label: String, value: Date?, onValueChange: (Date) -> Unit) {
         )
     }
 }
-
+/**
+ * Joins the date from the date picker with the hour and minute from the time picker.
+ * The date picker gives the day in UTC, so the day is read in UTC and then set in local time.
+ *
+ * @param dateMillis the picked date in milliseconds (UTC)
+ * @param hour the picked hour, 0 to 23
+ * @param minute the picked minute
+ * @return the picked date and time in the phone's time zone
+ */
 fun combineDateAndTime(dateMillis: Long, hour: Int, minute: Int): Date {
     val pickedDate = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
     pickedDate.timeInMillis = dateMillis
@@ -374,7 +396,12 @@ fun combineDateAndTime(dateMillis: Long, hour: Int, minute: Int): Date {
     )
     return result.time
 }
-
+/**
+ * Formats a date for the screen, like "Nov 29, 2026 12:00 AM".
+ *
+ * @param date the date to show
+ * @return the date and time as text
+ */
 fun formatDateTime(date: Date): String {
     return SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(date)
 }

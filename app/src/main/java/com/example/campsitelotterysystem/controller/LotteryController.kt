@@ -10,9 +10,11 @@ import com.example.campsitelotterysystem.model.Notification
 import com.example.campsitelotterysystem.model.Campsite
 /**
  * Purpose: Checks, saves, and finds lotteries, gets the entrants on a waitlist, draws the winners (#35),
- * checks and builds waitlist notifications (#43), finds which campsites are already in a lottery (#16), and saves owners' edits (#33).
+ * checks and builds waitlist notifications (#43), finds which campsites are already in a lottery (#16),
+ * saves owners' edits (#33), and checks the waitlist capacity (#34).
  * Role: Sits between the lottery screens and LotteryDB and UserDB. Invalid lotteries are never saved.
- * Outstanding issues: removeCampsiteFromLotteries is not built yet. There is no server, so the draw runs when a screen calls drawIfReady after registration ends.
+ * Outstanding issues: There is no server, so the draw runs when a screen calls drawIfReady after registration ends.
+ * Nothing sets a lottery to "closed" yet, so after the draw its campsites can't be put in a new lottery.
  */
 class LotteryController(private val lotteryDB: LotteryDB, private val userDB: UserDB)  {
     /** Returns a list of problems with the lottery, or an empty list if it is valid. */
