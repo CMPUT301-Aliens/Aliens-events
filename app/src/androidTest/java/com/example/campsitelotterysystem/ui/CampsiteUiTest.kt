@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import com.example.campsitelotterysystem.model.Review
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -217,6 +218,46 @@ class CampsiteUiTest {
         composeRule.onNodeWithText("Submit Rating").performClick()
         
         composeRule.onNodeWithText("Error: Please select a star rating.").assertIsDisplayed()
+    }
+
+    @Test
+    fun reviewItemAdminShowsRemoveButtonAndClicks() {
+        var removeClicked = false
+        val review = Review(id = "rev1", rating = 5, text = "Test review", reviewerName = "Bob")
+
+        composeRule.setContent {
+            MaterialTheme {
+                ReviewItem(
+                    review = review,
+                    isAdmin = true,
+                    onDeleteClick = { removeClicked = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Remove").assertIsDisplayed().performClick()
+        
+        composeRule.runOnIdle {
+            assertEquals(true, removeClicked)
+        }
+    }
+
+    @Test
+    fun reviewItemNonAdminHidesRemoveButton() {
+        val review = Review(id = "rev1", rating = 5, text = "Test review", reviewerName = "Bob")
+
+        composeRule.setContent {
+            MaterialTheme {
+                ReviewItem(
+                    review = review,
+                    isAdmin = false,
+                    onDeleteClick = { }
+                )
+            }
+        }
+
+        // Test fails if node is found, which asserts it does not exist
+        composeRule.onNodeWithText("Remove").assertDoesNotExist()
     }
 }
 
