@@ -74,21 +74,24 @@ class LotteryControllerTest {
         }
 
         override fun addUserToLottery(userId: String, lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {
-            if (added.indexOfFirst {it.id == lottery.id} == -1) {onFailure(Exception("Fake lotteryDB not does not have requested lottery"))}
-            added[added.indexOfFirst {it.id == lottery.id}] = lottery.copy(waitingList = lottery.waitingList + userId)
-            onSuccess()
+            if ((added.indexOfFirst {it.id == lottery.id}) == -1) {onFailure(Exception("Fake lotteryDB not does not have requested lottery"))}
+
+            else {added[added.indexOfFirst {it.id == lottery.id}] = lottery.copy(waitingList = lottery.waitingList + userId)
+            onSuccess()}
         }
 
 
         override fun removeUserFromLottery(userId: String, lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {
-            if (added.indexOfFirst {it.id == lottery.id} == -1) {onFailure(Exception("Fake lotteryDB not does not have requested lottery"))}
-            added[added.indexOfFirst {it.id == lottery.id}] = lottery.copy(waitingList = lottery.waitingList - userId)
-            onSuccess()
+            if ((added.indexOfFirst {it.id == lottery.id}) == -1) {onFailure(Exception("Fake lotteryDB not does not have requested lottery"))}
+
+            else{added[added.indexOfFirst {it.id == lottery.id}] = lottery.copy(waitingList = lottery.waitingList - userId)
+            onSuccess()}
         }
 
         override fun getLotteryById(lotteryId: String, onSuccess: (Lottery?) -> Unit, onFailure: (Exception) -> Unit) {
-            if (added.indexOfFirst {it.id == lotteryId} == -1) {onFailure(Exception("Fake lotteryDB not does not have requested lottery"))}
-            onSuccess(added[added.indexOfFirst {it.id == lotteryId}])
+            if ((added.indexOfFirst {it.id == lotteryId}) == -1) {onFailure(Exception("Fake lotteryDB not does not have requested lottery"))}
+
+            else {onSuccess(added[added.indexOfFirst {it.id == lotteryId}])}
         }
     }
     private class FakeUserDB : UserDB {
@@ -708,13 +711,16 @@ class LotteryControllerTest {
     @Test
     fun nonExistentLotteryIdFails() {
         val fakeLotteryDB = FakeLotteryDB()
+        val myLottery = validLottery.copy(waitingList = listOf(avery, maya), waitlistCapacity = 2)
+        fakeLotteryDB.added.add(myLottery)
         val controller = LotteryController(fakeLotteryDB, FakeUserDB())
 
 
 
 
 
-        controller.getLotteryById(validLottery.id, //this lottery ID is not actually saved anywhere
+
+        controller.getLotteryById("LotteryID", //this lottery ID is not actually saved anywhere
             onSuccess = { AssertionError("The function should not succeed in getting lottery when there is no lottery with requested id")},
             onFailure = {})
 
