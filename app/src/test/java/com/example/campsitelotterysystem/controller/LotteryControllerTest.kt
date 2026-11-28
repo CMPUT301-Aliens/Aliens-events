@@ -12,6 +12,7 @@ import com.example.campsitelotterysystem.db.CampsiteDB
 import com.example.campsitelotterysystem.model.User
 import kotlin.random.Random
 import com.example.campsitelotterysystem.model.Campsite
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
 
 /** Unit tests for LotteryController's validation, saving, editing, waitlist, draw, waitlist notifications, and campsite lookups, using a fake database. */
 
@@ -73,16 +74,21 @@ class LotteryControllerTest {
         }
 
         override fun addUserToLottery(userId: String, lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {
-
+            if (added.indexOfFirst {it.id == lottery.id} == -1) {onFailure(Exception("Fake lotteryDB not does not have requested lottery"))}
+            added[added.indexOfFirst {it.id == lottery.id}] = lottery.copy(waitingList = lottery.waitingList + userId)
             onSuccess()
         }
 
+
         override fun removeUserFromLottery(userId: String, lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {
+            if (added.indexOfFirst {it.id == lottery.id} == -1) {onFailure(Exception("Fake lotteryDB not does not have requested lottery"))}
+            added[added.indexOfFirst {it.id == lottery.id}] = lottery.copy(waitingList = lottery.waitingList - userId)
             onSuccess()
         }
 
         override fun getLotteryById(lotteryId: String, onSuccess: (Lottery?) -> Unit, onFailure: (Exception) -> Unit) {
-            onSuccess(added.firstOrNull { lotteryId in it.campsiteIds })
+            if (added.indexOfFirst {it.id == lotteryId} == -1) {onFailure(Exception("Fake lotteryDB not does not have requested lottery"))}
+            onSuccess(added[added.indexOfFirst {it.id == lotteryId}])
         }
     }
     private class FakeUserDB : UserDB {
@@ -555,39 +561,168 @@ class LotteryControllerTest {
 
     @Test
     fun userCanBeAddedToLottery(){
-        val fakeUserDB = FakeUserDB()
         val fakeLotteryDB = FakeLotteryDB()
         val myLottery = validLottery
         fakeLotteryDB.added.add(myLottery)
-        fakeUserDB.users[avery] = User(deviceId = avery, name = "Avery")
-        val controller = LotteryController(lotteryDB = FakeLotteryDB(), fakeUserDB)
-
-
+        val controller = LotteryController(fakeLotteryDB, FakeUserDB())
 
 
         controller.joinWaitingList(avery,
             lottery = myLottery,
             onSuccess = {},
-            onInvalid = { throw AssertionError(it)},
-            onFailure = { throw AssertionError("user joining waitlist should not fail")}
+            now = Date(1050),
+            onInvalid = { throw AssertionError("User joining lottery should be valid, but is not because: $it")},
+            onFailure = { throw it}
         )
+        assertEquals(avery, fakeLotteryDB.added[0].waitingList[0])
+    }
 
-        assertEquals(fakeLotteryDB.added[0].waitingList[0], avery)
+    @Test
+    fun userCanBeRemovedFromLottery(){
+        val fakeLotteryDB = FakeLotteryDB()
+        val myLottery = validLottery.copy(waitingList = listOf(avery))
+        fakeLotteryDB.added.add(myLottery)
+
+        val controller = LotteryController(fakeLotteryDB, FakeUserDB())
+
+
+        controller.leaveWaitingList(avery,
+            lottery = myLottery,
+            onSuccess = {},
+            onFailure = { throw it}
+        )
+        assertEquals( emptyList<String>(), fakeLotteryDB.added[0].waitingList)
 
 
     }
 
     @Test
-    fun userCanBeRemovedFromLottery(){}
+    fun userWithoutIdCannotJoinWaitlist(){
+        val fakeLotteryDB = FakeLotteryDB()
+        val myLottery = validLottery
+        fakeLotteryDB.added.add(myLottery)
+        val controller = LotteryController(fakeLotteryDB, FakeUserDB())
+
+        var invalidMessage = ""
+
+
+        controller.joinWaitingList("", //USER ID IS BLANK
+            lottery = myLottery,
+            now = Date(1050),
+            onSuccess = { throw AssertionError("User with empty string for Id should not be able to join lottery!")},
+            onInvalid = { invalidMessage = it},
+            onFailure = { throw it}
+        )
+
+        assertEquals( "Unable to identify user.", invalidMessage)
+
+
+    }
 
     @Test
-    fun userWithoutIdCannotJoinWaitlist(){}
+    fun userCannotJoinWaitlistMultipleTimes() {
+        val fakeLotteryDB = FakeLotteryDB()
+        val myLottery = validLottery.copy(waitingList = listOf(avery))
+        fakeLotteryDB.added.add(myLottery)
+        val controller = LotteryController(fakeLotteryDB, FakeUserDB())
+
+        var invalidMessage = ""
+
+
+        controller.joinWaitingList(avery,
+            lottery = myLottery,
+            now = Date(1050),
+            onSuccess = { throw AssertionError("User should not be able to join lottery twice!")},
+            onInvalid = { invalidMessage = it},
+            onFailure = { throw it}
+        )
+
+        assertEquals( "You are already on the waiting list for this lottery.", invalidMessage)
+
+
+    }
+
 
     @Test
-    fun userCannotJoinWaitlistMultipleTimes() {}
+    fun userCannotJoinClosedWaitlist() {
+        val fakeLotteryDB = FakeLotteryDB()
+        val myLottery = validLottery
+        fakeLotteryDB.added.add(myLottery)
+        val controller = LotteryController(fakeLotteryDB, FakeUserDB())
+
+        var invalidMessage = ""
+
+
+        controller.joinWaitingList(avery,
+            lottery = myLottery,
+            now = Date(9999),
+            onSuccess = { throw AssertionError("User should not be able to join closed lottery!")},
+            onInvalid = { invalidMessage = it},
+            onFailure = { throw it}
+        )
+
+        assertEquals("Registration for this lottery is not currently open.", invalidMessage)
+
+    }
 
     @Test
-    fun userCannotJoinClosedWaitlist() {}
+    fun userCannotJoinFullWaitlist() {
+        val fakeLotteryDB = FakeLotteryDB()
+        val myLottery = validLottery.copy(waitingList = listOf(avery, maya), waitlistCapacity = 2)
+        fakeLotteryDB.added.add(myLottery)
+        val controller = LotteryController(fakeLotteryDB, FakeUserDB())
+
+
+
+        var invalidMessage = ""
+
+
+        controller.joinWaitingList(sofia,
+            lottery = myLottery,
+            now = Date(1025),
+            onSuccess = { throw AssertionError("User should not be able to join full lottery!")},
+            onInvalid = { invalidMessage = it},
+            onFailure = { throw it}
+        )
+
+        assertEquals("This lottery's waiting list is full.", invalidMessage)
+
+    }
+
+    @Test
+    fun lotteryCanBeGottenById() {
+        val fakeLotteryDB = FakeLotteryDB()
+        val myLottery = validLottery.copy(waitingList = listOf(avery, maya), waitlistCapacity = 2)
+        fakeLotteryDB.added.add(myLottery)
+        val controller = LotteryController(fakeLotteryDB, FakeUserDB())
+
+        var retrievedLottery : Lottery? = null
+
+        controller.getLotteryById(validLottery.id,
+            onSuccess = {lottery -> retrievedLottery = lottery},
+            onFailure = {throw it})
+
+        assertEquals(myLottery, retrievedLottery)
+        }
+
+    @Test
+    fun nonExistentLotteryIdFails() {
+        val fakeLotteryDB = FakeLotteryDB()
+        val controller = LotteryController(fakeLotteryDB, FakeUserDB())
+
+
+
+
+
+        controller.getLotteryById(validLottery.id, //this lottery ID is not actually saved anywhere
+            onSuccess = { AssertionError("The function should not succeed in getting lottery when there is no lottery with requested id")},
+            onFailure = {})
+
+
+    }
+
 
 
 }
+
+

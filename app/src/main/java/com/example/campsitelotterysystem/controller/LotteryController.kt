@@ -301,7 +301,7 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
     fun joinWaitingList(
         userId: String,
         lottery: Lottery,
-        now: Date = LocalDate.now(),
+        now: Date = Date(),
         onSuccess: () -> Unit,
         onInvalid: (String) -> Unit,
         onFailure: (Exception) -> Unit
@@ -310,7 +310,7 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
             onInvalid("Unable to identify user.")
             return
         }
-        if (!lottery.isRegistrationOpen(Date())) {
+        if (!lottery.isRegistrationOpen(now)) {
             onInvalid("Registration for this lottery is not currently open.")
             return
         }
