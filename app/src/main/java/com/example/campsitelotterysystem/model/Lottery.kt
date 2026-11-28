@@ -3,9 +3,9 @@ import java.util.Date
 /**
  * Purpose: Data model for one campsite lottery.
  * Role: Stored in the "lotteries" Firestore collection. Created by LotteryController
- * and read by entrants who join the waiting list.
- * Outstanding issues: None. isWaitlistFull (#34) tells the join code when the waitlist is full.
- * status changes from "open" to "drawn" when the draw (#35) runs.
+ * and read by entrants who join the waiting list. status changes from "open" to "drawn"
+ * when the draw (#35) runs. isWaitlistFull (#34) tells the join code when the waitlist is full.
+ * Outstanding issues: None
  * @property id Firestore document ID
  * @property ownerId device ID of the owner who created the lottery
  * @property campsiteIds IDs of the campsites in this lottery

@@ -67,7 +67,14 @@ class LotteryManagementActivity : ComponentActivity() {
         }
     }
 }
-
+/**
+ * Shows the owner's Waitlist & Winner Management screen (#41, #35, #43, #34).
+ * Loads the campsite's lottery, runs the draw if registration has ended, and lists the
+ * entrants and winners. The owner can tick entrants and send them a notification.
+ *
+ * @param campsiteId the campsite whose lottery to show, or null if none was given
+ * @param modifier layout changes from the screen that shows this one
+ */
 @Composable
 fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier) {
     val lotteryController = remember { LotteryController(FirestoreLotteryDB(), FirestoreUserDB()) }
