@@ -301,6 +301,7 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
     fun joinWaitingList(
         userId: String,
         lottery: Lottery,
+        now: Date = LocalDate.now(),
         onSuccess: () -> Unit,
         onInvalid: (String) -> Unit,
         onFailure: (Exception) -> Unit
@@ -323,12 +324,11 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
             return
         }
 
-        val updatedLottery = lottery.copy(waitingList = lottery.waitingList + userId)
-        lotteryDB.updateLottery(
-            updatedLottery,
+        lotteryDB.addUserToLottery(userId = userId,
+            lottery = lottery,
             onSuccess = { onSuccess() },
-            onFailure = onFailure
-        )
+            onFailure = onFailure)
+
     }
 
     /**
@@ -340,16 +340,17 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
         onSuccess: () -> Unit,
         onFailure: (Exception) -> Unit
     ) {
-        val updatedLottery = lottery.copy(waitingList = lottery.waitingList.filter { it != userId })
-        lotteryDB.updateLottery(
-            updatedLottery,
+
+        lotteryDB.removeUserFromLottery(
+            userId = userId,
+            lottery = lottery,
             onSuccess = { onSuccess() },
             onFailure = onFailure
         )
     }
 
     /**
-     *Allows access to lottery object from it's id
+     *Allows access to lottery object from its id
      */
     fun getLotteryById(
         lotteryId: String,

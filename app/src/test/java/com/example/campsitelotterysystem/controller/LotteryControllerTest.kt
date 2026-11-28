@@ -48,6 +48,19 @@ class LotteryControllerTest {
         override fun getLotteryForCampsite(campsiteId: String, onSuccess: (Lottery?) -> Unit, onFailure: (Exception) -> Unit) {
             onSuccess(added.firstOrNull { campsiteId in it.campsiteIds && it.status != "closed" })
         }
+
+        override fun addUserToLottery(userId: String, lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {
+            
+            onSuccess()
+        }
+
+        override fun removeUserFromLottery(userId: String, lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {
+            onSuccess()
+        }
+
+        override fun getLotteryById(lotteryId: String, onSuccess: (Lottery?) -> Unit, onFailure: (Exception) -> Unit) {
+            onSuccess(added.firstOrNull { lotteryId in it.campsiteIds })
+        }
     }
     private class FakeUserDB : UserDB {
         val users = mutableMapOf<String, User>()
@@ -497,5 +510,42 @@ class LotteryControllerTest {
         assertEquals(listOf("Number of winners must be greater than zero."), errors)
         assertTrue(db.updated.isEmpty())
     }
+
+    @Test
+    fun userCanBeAddedToLottery(){
+        val fakeUserDB = FakeUserDB()
+        val fakeLotteryDB = FakeLotteryDB()
+        val myLottery = validLottery
+        fakeLotteryDB.added.add(myLottery)
+        fakeUserDB.users[avery] = User(deviceId = avery, name = "Avery")
+        val controller = LotteryController(lotteryDB = FakeLotteryDB(), fakeUserDB)
+
+
+
+
+        controller.joinWaitingList(avery,
+            lottery = myLottery,
+            onSuccess = {},
+            onInvalid = { throw AssertionError(it)},
+            onFailure = { throw AssertionError("user joining waitlist should not fail")}
+        )
+
+        assertEquals(fakeLotteryDB.added[0].waitingList[0], avery)
+
+
+    }
+
+    @Test
+    fun userCanBeRemovedFromLottery(){}
+
+    @Test
+    fun userWithoutIdCannotJoinWaitlist(){}
+
+    @Test
+    fun userCannotJoinWaitlistMultipleTimes() {}
+
+    @Test
+    fun userCannotJoinClosedWaitlist() {}
+
 
 }
