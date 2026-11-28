@@ -9,7 +9,9 @@ import com.example.campsitelotterysystem.model.Lottery
  * Outstanding issues: None
  */
 interface LotteryDB {
+    /** Saves a new lottery with a new Firestore ID, then sends that ID to onSuccess. */
     fun addLottery(lottery: Lottery, onSuccess: (String) -> Unit, onFailure: (Exception) -> Unit)
+    /** Replaces the whole saved lottery, including the waiting list and winners. Used by the draw (#35). */
     fun updateLottery(lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit)
 
     /**
@@ -20,7 +22,7 @@ interface LotteryDB {
     fun updateLotteryDetails(lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit)
     fun removeAllLotteriesByOwner(ownerId: String, onSuccess: () -> Unit, onFailure: (Exception) -> Unit)
     fun getLotteriesWithUserInWaitlist(userId: String, onSuccess: (List<Lottery>) -> Unit, onFailure: (Exception) -> Unit)
-
+    /** Finds the lottery that includes this campsite and isn't closed, or sends null if there is none. */
     fun getLotteryForCampsite(campsiteId: String, onSuccess: (Lottery?) -> Unit, onFailure: (Exception) -> Unit)
 }
 
