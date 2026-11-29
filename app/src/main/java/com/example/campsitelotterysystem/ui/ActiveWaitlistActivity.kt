@@ -70,33 +70,35 @@ fun WaitlistRow(
     var handleButtonPress = {}
     val campsiteController =  CampsiteController()
     val lotteryController = LotteryController(FirestoreLotteryDB(), FirestoreUserDB())
+    var primaryCampsite by remember {mutableStateOf<Campsite?>(null)}
+
+
+    LaunchedEffect(inputLottery.campsiteIds) {
+        campsiteController.getCampsite(
+            inputLottery.campsiteIds[0],
+            onSuccess = { primaryCampsite = it },
+            onFailure = { }
+        )
+    }
+
     Card(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            var primaryCampsite : Campsite? = null //
-            campsiteController.getCampsite(lottery!!.campsiteIds[0],
-                onSuccess = {campsite -> primaryCampsite = campsite},
-                onFailure = { //stop rendering campsite
 
-                }
-            )
-
-
+            if (primaryCampsite != null) {
 
             // Top section: image + three text lines
             Row(verticalAlignment = Alignment.Top) {
                 AsyncImage(                       // Coil; swap for Image(painterResource(...)) if local
-                    model = primaryCampsite!!.promotionalImages[0],
-                    contentDescription = primaryCampsite!!.description,
+                    model = primaryCampsite?.promotionalImages?.firstOrNull(),
+                    contentDescription = primaryCampsite?.description,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                )
+                        .clip(RoundedCornerShape(8.dp)))
 
 
                 Spacer(Modifier.width(12.dp))
@@ -131,84 +133,93 @@ fun WaitlistRow(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
 
-                var statusText : String = ""
-                var buttonText : String = ""
+                var statusText: String = ""
+                var buttonText: String = ""
                 if ((lottery!!.status == "open") and (userId in lottery!!.waitingList)) {
                     statusText = "Open"; buttonText = "Leave"
 
                     handleButtonPress = {
                         //attempt to leave lottery
-                        lotteryController.leaveWaitingList(userId,
+                        lotteryController.leaveWaitingList(
+                            userId,
                             lottery!!,
                             onSuccess = {
                                 updateBanner("Successfully unenrolled!", true)
                             },
                             onFailure = {
                                 buttonError = true
-                                updateBanner("Unenrolment failed.", false)}
+                                updateBanner("Unenrolment failed.", false)
+                            }
                         )
-                        lotteryController.getLotteryById(lotteryId = lottery!!.id,
-                            onSuccess = {updatedLottery -> lottery = updatedLottery},
+                        lotteryController.getLotteryById(
+                            lotteryId = lottery!!.id,
+                            onSuccess = { updatedLottery -> lottery = updatedLottery },
                             onFailure = {//errorMessage = "Could not load lottery. Please go back"
-                                lottery = null})
+                                lottery = null
+                            })
 
                     }
 
 
-                }
-                else if ((lottery!!.status == "open") and (userId in lottery!!.waitingList)) {
+                } else if ((lottery!!.status == "open") and (userId in lottery!!.waitingList)) {
                     statusText = "Open"; buttonText = "Re-join"
 
                     handleButtonPress = {
                         //attempt to join lottery
-                        lotteryController.joinWaitingList(userId,
+                        lotteryController.joinWaitingList(
+                            userId,
                             lottery!!,
                             onSuccess = {
                                 updateBanner("Successfully enrolled!", true)
 
 
                             },
-                            onInvalid = {reason -> updateBanner(reason, false)},
+                            onInvalid = { reason -> updateBanner(reason, false) },
                             onFailure = {
                                 buttonError = true
-                                updateBanner("Enrolment failed.", false)}
+                                updateBanner("Enrolment failed.", false)
+                            }
                         )
-                        lotteryController.getLotteryById(lotteryId = lottery!!.id,
-                            onSuccess = {updatedLottery -> lottery = updatedLottery},
+                        lotteryController.getLotteryById(
+                            lotteryId = lottery!!.id,
+                            onSuccess = { updatedLottery -> lottery = updatedLottery },
                             onFailure = {//errorMessage = "Could not load lottery. Please go back"
-                                lottery = null})
+                                lottery = null
+                            })
 
                     }
 
 
-                }
-
-                else if (lottery!!.status == "closed") {
+                } else if (lottery!!.status == "closed") {
                     statusText = "Closed"; buttonText = "No button"
 
-                }
-                else if ((lottery!!.status == "drawn") and (userId in lottery!!.winners)) {
+                } else if ((lottery!!.status == "drawn") and (userId in lottery!!.winners)) {
                     statusText = "Won"; buttonText = "Book"
 
+                    handleButtonPress = {displayNextScreen(lottery!!)}
 
 
+
+
+                } else if ((lottery!!.status == "drawn") and (userId !in lottery!!.winners)) {
+                    statusText = "Lost"; buttonText = "No button"
                 }
-
-
-                else if ((lottery!!.status == "drawn") and (userId !in lottery!!.winners)) {
-                    statusText = "Lost"; buttonText = "No button"}
                 Text(
                     text = statusText,
                     style = MaterialTheme.typography.labelLarge
                 )
 
+                if (buttonText != "No button") {
+                    Button(onClick = handleButtonPress) { Text(buttonText) }
+                }
 
 
+            }
 
 }
                 }
             }
-        }
+
 
 
 
@@ -216,10 +227,12 @@ fun WaitlistRow(
 
 @Composable
 fun ActiveWaitListActivity(
-    controller: LotteryController,
     userId : String,
-    campsiteController: CampsiteController
+    onOpenSearch : () -> Unit,
+    onOpenProfile : () -> Unit
 ) {
+    var nextScreen by remember {mutableStateOf(false)}
+    val lotteryController = remember { LotteryController(FirestoreLotteryDB(), FirestoreUserDB()) }
     var bannerText by remember {mutableStateOf<String>(" ")}
     var isBannerGreen by remember { mutableStateOf<Boolean>(true) }
 
@@ -235,7 +248,7 @@ fun ActiveWaitListActivity(
     var isLoading by remember { mutableStateOf(true) }
 
     LaunchedEffect(userId) {
-        controller.getLotteriesWithUserInWaitlist(
+        lotteryController.getLotteriesWithUserInWaitlist(
             userId,
             onSuccess = { lotteries ->
                 waitlists = lotteries
@@ -247,6 +260,8 @@ fun ActiveWaitListActivity(
             }
         )
     }
+
+    if (!nextScreen) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -267,7 +282,8 @@ fun ActiveWaitListActivity(
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Explore / Search") },
-                                onClick = { menuExpanded = false })
+                                onClick = { menuExpanded = false
+                                onOpenSearch()})
                             DropdownMenuItem(
                                 text = { Text("Waitlists") },
                                 onClick = { menuExpanded = false })
@@ -276,7 +292,8 @@ fun ActiveWaitListActivity(
                                 onClick = { menuExpanded = false })
                             DropdownMenuItem(
                                 text = { Text("Profile") },
-                                onClick = { menuExpanded = false;}
+                                onClick = { menuExpanded = false;
+                                onOpenProfile()}
                             )
                         }
                     }
@@ -290,17 +307,20 @@ fun ActiveWaitListActivity(
 
         }
 
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
         items(waitlists, key = { it.id }) { item ->
             WaitlistRow(inputLottery = item,
                 userId = userId,
-                updateBanner = {a, b -> null},
-                displayNextScreen = {})
+                updateBanner = updateBanner,
+                displayNextScreen = {
+                    nextScreen = true
+
+
+                })
         }
 
+    }}
+
+    else {
+        nextScreen = true
     }
 }

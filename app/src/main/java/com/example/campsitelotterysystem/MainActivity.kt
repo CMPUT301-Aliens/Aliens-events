@@ -42,7 +42,7 @@ import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
 import android.widget.Toast
 
 /** Which screen is showing. Waitlists and Bookings are not built yet. */
-private enum class AppScreen { SEARCH, PROFILE, WIN }
+private enum class AppScreen { SEARCH, PROFILE, WIN, WAITLISTS }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,18 +88,21 @@ class MainActivity : ComponentActivity() {
                                     onOpenProfile = { screen = AppScreen.PROFILE },
                                     onOpenWaitlists = {
                                         // Opens the win screen for a lottery this device won. Owen A.'s waitlists screen should replace this.
-                                        FirestoreLotteryDB().getLotteriesWithUserInWaitlist(deviceId, onSuccess = { list ->
-                                            val won = list.firstOrNull { deviceId in it.winners }
-                                            if (won != null) {
-                                                winLottery = won
-                                                screen = AppScreen.WIN
-                                            } else {
-                                                Toast.makeText(this@MainActivity, "You have no lottery wins yet.", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }, onFailure = {
-                                            Log.e("Win", "Could not load lotteries", it)
-                                            Toast.makeText(this@MainActivity, "Could not load your waitlists.", Toast.LENGTH_SHORT).show()
-                                        })
+                                        screen = AppScreen.WAITLISTS
+
+
+//                                        FirestoreLotteryDB().getLotteriesWithUserInWaitlist(deviceId, onSuccess = { list ->
+//                                            val won = list.firstOrNull { deviceId in it.winners }
+//                                            if (won != null) {
+//                                                winLottery = won
+//                                                screen = AppScreen.WIN
+//                                            } else {
+//                                                Toast.makeText(this@MainActivity, "You have no lottery wins yet.", Toast.LENGTH_SHORT).show()
+//                                            }
+//                                        }, onFailure = {
+//                                            Log.e("Win", "Could not load lotteries", it)
+//                                            Toast.makeText(this@MainActivity, "Could not load your waitlists.", Toast.LENGTH_SHORT).show()
+//                                        })
                                     }
                                 )
 
@@ -239,6 +242,16 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+
+                    AppScreen.WAITLISTS -> {
+                        BackHandler { screen = AppScreen.SEARCH }
+                            com.example.campsitelotterysystem.ui.ActiveWaitListActivity(
+                                userId = deviceId,
+                                onOpenSearch = {screen = AppScreen.SEARCH},
+                                onOpenProfile = {screen = AppScreen.PROFILE})
+                 }
+
+
                 }
             }
         }
