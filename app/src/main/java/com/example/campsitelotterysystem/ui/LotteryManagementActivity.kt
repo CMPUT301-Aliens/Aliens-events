@@ -39,7 +39,7 @@ import com.example.campsitelotterysystem.db.FirestoreNotificationDB
 import com.example.campsitelotterysystem.db.getCurrentUserId
 
 /**
- * Purpose: The owner's Waitlist & Winner Management screen (#41, #35, #43, #34).
+ * Purpose: The owner's Waitlist & Winner Management screen (#41, #35, #43, #34, #18).
  * Role: Opened from the lottery details with EXTRA_CAMPSITE_ID. Loads the campsite's
  * lottery, runs the draw if registration has ended, then shows the entrants and winners.
  * The owner can tick entrants and send them a notification.
@@ -178,6 +178,11 @@ fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier) 
                 }
             } else {
                 Text("The draw runs automatically after registration ends on ${formatDateTime(current.registrationEndDate)}.")
+            }
+            // #18: show the owner when winners can confirm their reservations.
+            Text("Booking period: ${formatDateTime(current.bookingStartDate)} to ${formatDateTime(current.bookingEndDate)}")
+            if (current.isBookingOpen(Date())) {
+                Text("Winners can confirm their reservations now.")
             }
 
             Text(
