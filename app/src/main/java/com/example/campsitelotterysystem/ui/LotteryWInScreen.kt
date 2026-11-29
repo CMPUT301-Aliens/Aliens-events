@@ -55,6 +55,7 @@ fun LotteryWinScreen(
     var rulesAccepted by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showDecline by remember { mutableStateOf(false) }
+    var showRules by remember {mutableStateOf(false)}
 
     LaunchedEffect(lottery.id) {
         lottery.campsiteIds.forEach { id ->
@@ -67,6 +68,7 @@ fun LotteryWinScreen(
     fun select(c: Campsite) {
         selected = c
         chosen = emptySet()
+        rulesAccepted = false
         controller.loadBookableDates(c, lottery,
             onSuccess = { bookable = it },
             onFailure = { message = "Could not load available dates." })
@@ -126,10 +128,10 @@ fun LotteryWinScreen(
 
             // #42 is Harnoor's story; the checkbox sets Reservation.rulesAccepted
             Text("Rules & Guidelines", style = MaterialTheme.typography.titleMedium)
-            Text(camp.rulesAndPolicy.ifBlank { "No rules provided." }, style = MaterialTheme.typography.bodySmall)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = rulesAccepted, onCheckedChange = { rulesAccepted = it })
-                Text("I have read and agree to the rules & guidelines")
+            if (rulesAccepted) Text("You have accepted the rules.")
+            OutlinedButton(onClick = {showRules = true}) {
+                Text(if (rulesAccepted) "View Rules again" else "Read & accept rules")
+
             }
         }
 
@@ -166,11 +168,26 @@ fun LotteryWinScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showDecline = false
-                    controller.declineWin(lottery, userId,
+                    controller.declineWin(
+                        lottery, userId,
                         onSuccess = { onDeclined() },
                         onFailure = { message = "Could not decline. Check your connection." })
                 }) { Text("Decline") }
             }
         )
     }
+
+            if (showRules) {
+                selected?.let {
+                    camp -> RulesConfirmationDialog(
+                    campsiteName = camp.name,
+                        rules = camp.rulesAndPolicy,
+                        onAccept = {
+                            rulesAccepted = true
+                            showRules = false
+                        },
+                        onCancel = {showRules = false}
+                    )
+                }
+            }
 }
