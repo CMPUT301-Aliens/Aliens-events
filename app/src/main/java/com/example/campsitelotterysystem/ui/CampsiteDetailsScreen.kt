@@ -27,6 +27,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import kotlinx.coroutines.launch
 
+/**
+ * Purpose: Displays the details of a specific campsite, including images, information, and a list of reviews.
+ * Allows users to submit a new rating, and allows administrators to remove existing reviews.
+ */
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CampsiteDetailsScreen(
@@ -373,6 +378,9 @@ fun RateCampsiteDialog(
     }
 }
 
+/**
+ * Displays a single review card on a campsite
+ */
 @Composable
 fun ReviewItem(review: Review, isAdmin: Boolean, onDeleteClick: () -> Unit) {
     Card(
