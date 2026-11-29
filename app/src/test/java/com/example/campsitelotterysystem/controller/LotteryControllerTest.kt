@@ -14,8 +14,7 @@ import kotlin.random.Random
 import com.example.campsitelotterysystem.model.Campsite
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 
-/** Unit tests for LotteryController's validation, saving, editing, waitlist, draw, waitlist notifications, campsite lookups, and booking checks, using a fake database. */
-
+/** Unit tests for LotteryController's validation, saving, editing, waitlist, draw, waitlist notifications, campsite lookups, booking checks, and pooled lotteries, using a fake database. */
 class LotteryControllerTest {
 
     /** A pretend database that remembers what it was asked to save. */
@@ -832,5 +831,84 @@ class LotteryControllerTest {
             listOf("The booking period has ended."),
             controller.validateBookingConfirmation(wonLottery, avery, Date(4500))
         )
+    }
+
+    // #111: two owners with campsites. Owner A is using the lottery screen.
+    private val ownerA = "9d4c2f63e4da3b7f"
+    private val ownerB = "2f8ed5d21a87ff67"
+
+    @Test
+    fun otherOwnersCampsitesLeavesOutMine() {
+        val campsites = listOf(
+            Campsite(id = "campsite-1", ownerId = ownerA, name = "Lake Louise Pine Camp"),
+            Campsite(id = "campsite-2", ownerId = ownerB, name = "Valley View Ridge"),
+            Campsite(id = "campsite-3", ownerId = ownerB, name = "Rocky Mountain Haven")
+        )
+        val others = controller.otherOwnersCampsites(campsites, ownerA)
+        assertEquals(listOf("campsite-2", "campsite-3"), others.map { it.id })
+    }
+
+    @Test
+    fun noOtherOwnersMeansNoCampsites() {
+        val campsites = listOf(Campsite(id = "campsite-1", ownerId = ownerA, name = "Lake Louise Pine Camp"))
+        assertTrue(controller.otherOwnersCampsites(campsites, ownerA).isEmpty())
+    }
+
+    @Test
+    fun pooledCampsiteNamesMarkOtherOwners() {
+        val campsites = listOf(
+            Campsite(id = "campsite-1", ownerId = ownerA, name = "Lake Louise Pine Camp"),
+            Campsite(id = "campsite-2", ownerId = ownerB, name = "Valley View Ridge")
+        )
+        val names = controller.pooledCampsiteNames(listOf("campsite-1", "campsite-2"), campsites, ownerA)
+        assertEquals(listOf("Lake Louise Pine Camp", "Valley View Ridge (another owner)"), names)
+    }
+
+    @Test
+    fun unknownPooledCampsiteShowsItsId() {
+        val campsites = listOf(Campsite(id = "campsite-1", ownerId = ownerA, name = "Lake Louise Pine Camp"))
+        val names = controller.pooledCampsiteNames(listOf("campsite-1", "campsite-9"), campsites, ownerA)
+        assertEquals(listOf("Lake Louise Pine Camp", "campsite-9"), names)
+    }
+
+    // #111: Owner A's campsite-1 and Owner B's campsite-2 and campsite-3.
+    private val poolCampsites = listOf(
+        Campsite(id = "campsite-1", ownerId = ownerA, name = "Lake Louise Pine Camp"),
+        Campsite(id = "campsite-2", ownerId = ownerB, name = "Valley View Ridge"),
+        Campsite(id = "campsite-3", ownerId = ownerB, name = "Rocky Mountain Haven")
+    )
+
+    @Test
+    fun poolInviteGoesToOwnersOfNewCampsites() {
+        val lottery = validLottery.copy(id = lotteryId, campsiteIds = listOf("campsite-1", "campsite-2", "campsite-3"))
+        val invite = controller.buildPoolInvite(lottery, listOf("campsite-1"), poolCampsites, ownerA, Date(5000))
+
+        assertEquals(listOf(ownerB), invite?.recipientIds)
+        assertEquals(ownerA, invite?.senderId)
+        assertEquals(lotteryId, invite?.lotteryId)
+        assertEquals("pooled_lottery_invite", invite?.type)
+        assertTrue(invite!!.messageContent.contains("Valley View Ridge, Rocky Mountain Haven"))
+    }
+
+    @Test
+    fun noPoolInviteWhenOnlyMyCampsitesAreAdded() {
+        val lottery = validLottery.copy(id = lotteryId, campsiteIds = listOf("campsite-1"))
+        assertNull(controller.buildPoolInvite(lottery, emptyList(), poolCampsites, ownerA, Date(5000)))
+    }
+
+    @Test
+    fun noPoolInviteWhenOtherOwnerWasAlreadyIn() {
+        val lottery = validLottery.copy(id = lotteryId, campsiteIds = listOf("campsite-1", "campsite-2"))
+        assertNull(controller.buildPoolInvite(lottery, listOf("campsite-1", "campsite-2"), poolCampsites, ownerA, Date(5000)))
+    }
+
+    @Test
+    fun campsiteWithNoIdIsLeftOut() {
+        val campsites = listOf(
+            Campsite(id = "", ownerId = ownerB, name = "Not mine"),
+            Campsite(id = "campsite-2", ownerId = ownerB, name = "Valley View Ridge")
+        )
+        val others = controller.otherOwnersCampsites(campsites, ownerA)
+        assertEquals(listOf("campsite-2"), others.map { it.id })
     }
 }
