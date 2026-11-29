@@ -20,16 +20,17 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
- * Purpose : Displays an on-screen confirmation popup after an entrant confirms a campsite reservation (US 01.05.01)
- * Role : Shows Booking ID, campsite name and location, check-in/check-out dates, total cost, and a "Done" button to dismiss
+ * Purpose : Displays an on-screen confirmation popup after an entrant confirms a campsite reservation and allows you to download a CSV (US 01.05.01)
+ * Role : Shows Booking ID, campsite name and location, check-in/check-out dates, total cost, CSV download, and a "Done" button to dismiss
  * Outstanding issues : none
  */
-
 fun saveReservationAsCsv(context: Context, reservation: Reservation, checkIn: String, checkOut: String, cost: String): Boolean {
+    // format the CSV string with headers and the actual reservation data
     val csvContent = "Booking ID,Campsite,Location,Check-in,Check-out,Total Cost\n" +
             "\"${reservation.id}\",\"${reservation.campsiteName}\",\"${reservation.campsiteLocation}\",\"$checkIn\",\"$checkOut\",\"$cost\""
 
     return try {
+        // use MediaStore API to safely write to the public Downloads folder
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val contentValues = ContentValues().apply {
@@ -43,6 +44,7 @@ fun saveReservationAsCsv(context: Context, reservation: Reservation, checkIn: St
                 true
             } else false
         } else {
+            // 3. Fallback for older Android versions
             val downloadsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             if (downloadsDir != null) {
                 val file = java.io.File(downloadsDir, "Reservation_${reservation.id}.csv")
@@ -112,9 +114,11 @@ fun ReservationConfirmationDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Export as CSV button
                     Button(
                         onClick = {
                             val success = saveReservationAsCsv(context, reservation, checkInText, checkOutText, formattedCost)
+                            // Display a temporary banner stating success or failure
                             scope.launch {
                                 if (success) {
                                     snackbarHostState.showSnackbar("CSV saved to Downloads folder!")
