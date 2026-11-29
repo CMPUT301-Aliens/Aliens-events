@@ -51,6 +51,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import androidx.compose.material3.DateRangePicker
+
+
 
 /**
  * Purpose : one form for registering a new campsite , viewing a campsite details , and editing a campsite.
@@ -80,7 +92,7 @@ class CampsiteEditActivity : ComponentActivity() {
     }
 }
 
-
+const val MAX_PROMO_IMAGES = 3
 
 /**
  * the campsite form . Empty for a new campsite ; filled and locked for an existing one.
@@ -104,6 +116,8 @@ fun CampsiteEditScreen(
     var rules by remember { mutableStateOf("") }
     var latitude by remember { mutableStateOf("") }
     var longitude by remember { mutableStateOf("") }
+    var images by remember { mutableStateOf<List<String>>(emptyList())}
+    var availableDates by remember { mutableStateOf<List<Date>>(emptyList())}
 
 
     var loaded by remember { mutableStateOf(Campsite()) }
@@ -111,6 +125,14 @@ fun CampsiteEditScreen(
     var errorText by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
 
+
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        uri -> if (uri != null) {
+            val encoded = imageUriToBase64(context , uri)
+            if (encoded != null) images = images + encoded
+            else errorText = "Could not read that image."
+        }
+    }
 
     LaunchedEffect(campsiteId) {
         if (campsiteId != null) {
@@ -128,6 +150,8 @@ fun CampsiteEditScreen(
                         rules = found.rulesAndPolicy
                         latitude = found.coordinates?.latitude?.toString() ?: ""
                         longitude = found.coordinates?.longitude?.toString() ?: ""
+                        images = found.promotionalImages
+                        availableDates = found.availableDates
                     } else {
                         errorText = "Campsite not found"
                     }
@@ -220,6 +244,36 @@ fun CampsiteEditScreen(
         )
 
         Spacer(modifier = Modifier.height(16.dp))
+        Text("Promotional images", style = MaterialTheme.typography.titleMedium)
+        if(images.isEmpty()) Text("No images yet.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            images.forEach {data ->
+                val bitmap = remember(data)  {base64ToBitmap(data)}
+                Column(horizontalAlignment = Alignment.CenterHorizontally){
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "Promotional Image",
+                            modifier = Modifier.size(96.dp),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                    if (editing) {
+                        TextButton(onClick = {images = images - data }) {Text("Remove")}
+                    }
+                }
+            }
+        }
+        if (editing && images.size< MAX_PROMO_IMAGES) {
+            OutlinedButton(onClick = {
+                pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }) {Text("Add image (${images.size}/$MAX_PROMO_IMAGES)")}
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        AvailableDatesField(availableDates, enabled = editing) {availableDates = it}
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         if (errorText.isNotEmpty()) {
             Text(errorText, color = MaterialTheme.colorScheme.error)
@@ -253,6 +307,8 @@ fun CampsiteEditScreen(
                                     longitude
                                 ) else null
                             },
+                            promotionalImages = images,
+                            availableDates = availableDates,
                         )
                         if (isNew) {
                             controller.registerCampsite(
@@ -307,6 +363,8 @@ fun CampsiteEditScreen(
                         rules = loaded.rulesAndPolicy
                         latitude = loaded.coordinates?.latitude?.toString() ?: ""
                         longitude = loaded.coordinates?.longitude?.toString() ?: ""
+                        images = loaded.promotionalImages
+                        availableDates = loaded.availableDates
                         errorText = ""
                         editing = false
                     }
@@ -316,6 +374,119 @@ fun CampsiteEditScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AvailableDatesField(dates : List<Date>, enabled : Boolean, onDatesChange: (List<Date>) -> Unit) {
+    var showPicker by remember {mutableStateOf(false)}
+    val rangeState = rememberDateRangePickerState()
+    val dateFormat = SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault() )
+    var removing by remember {mutableStateOf(false)}
+
+    Column {
+        Text("Available Dates", style = MaterialTheme.typography.titleMedium)
+        if (dates.isEmpty()) Text("No available dates yet.")
+        dates.sorted().forEach {date ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(dateFormat.format(date), modifier = Modifier.weight(1f))
+                if (enabled) {
+                    TextButton(onClick = {onDatesChange(dates.filter {dayKey(it) != dayKey(date)})}) {
+                        Text("Remove")
+                    }
+                }
+            }
+        }
+        if (enabled) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { showPicker = true }) { Text("Add available dates") }
+                OutlinedButton(onClick = {
+                    removing = true; showPicker = true
+                }) { Text("Mark unavailable") }
+            }
+                if (dates.isNotEmpty()) {
+                    TextButton(onClick = { onDatesChange(emptyList()) }) { Text("Clear all") }
+                }
+            }
+        }
+
+
+
+if (showPicker) {
+    DatePickerDialog(
+        onDismissRequest = { showPicker = false },
+        confirmButton = {
+            TextButton(
+                enabled = rangeState.selectedStartDateMillis != null,
+                onClick = {
+                    val start = rangeState.selectedStartDateMillis
+                    val end = rangeState.selectedEndDateMillis ?: start
+                    if (start != null && end != null) {
+                        onDatesChange(
+                            if (removing) removeDayRange(dates, start, end)
+                            else addDayRange(dates, start, end)
+                        )
+                    }
+                    showPicker = false
+                }
+            ) { Text(if (removing) "Make unavailable" else "Add") }
+        },
+        dismissButton = {
+            TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+        }
+    ) {
+        DateRangePicker(state = rangeState, modifier = Modifier.weight(1f))
+    }
+}
+}
+
+fun addDayRange(existing: List<Date>, startMillis: Long, endMillis: Long): List<Date> {
+    val result = existing.toMutableList()
+    val keys = existing.map {dayKey(it)}.toMutableSet()
+    val last = combineDateAndTime(endMillis, 0, 0)
+    val day = Calendar.getInstance().apply {time = combineDateAndTime(startMillis,0,0)}
+    while (!day.time.after(last)) {
+        val key = dayKey(day.time)
+        if (key !in keys) {
+            result.add(day.time)
+            keys.add(key)
+        }
+        day.add(Calendar.DAY_OF_MONTH, 1)
+    }
+    return result.sorted()
+}
+
+fun removeDayRange(existing: List<Date>, startMillis: Long, endMillis: Long): List<Date> {
+    val first = dayKey(combineDateAndTime(startMillis,0,0))
+    val last = dayKey(combineDateAndTime(endMillis,0,0))
+    return existing.filter {dayKey(it) !in first..last}
+}
+
+fun imageUriToBase64(context: Context, uri: Uri , maxSize: Int = 800) : String? {
+    return try {
+        val original = context.contentResolver.openInputStream(uri)?.use {BitmapFactory.decodeStream(it)}
+            ?: return null
+        val scale = minOf(1f, maxSize.toFloat()/maxOf(original.width, original.height))
+        val resized = Bitmap.createScaledBitmap(
+            original,
+            (original.width * scale).toInt().coerceAtLeast(1),
+            (original.height * scale).toInt().coerceAtLeast(1),
+            true
+            )
+        val out = ByteArrayOutputStream()
+        resized.compress(Bitmap.CompressFormat.JPEG, 70, out)
+        "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    } catch (e: Exception) {
+        null
+    }
+}
+
+fun base64ToBitmap(data: String): Bitmap? {
+    return try {
+        val bytes = Base64.decode(data.substringAfter(","), Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    } catch (e: Exception) {
+        null
+    }
+}
 
 
 
