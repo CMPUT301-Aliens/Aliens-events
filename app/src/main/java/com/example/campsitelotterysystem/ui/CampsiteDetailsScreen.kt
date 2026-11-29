@@ -30,9 +30,9 @@ import androidx.compose.foundation.background
 import kotlinx.coroutines.launch
 
 /**
- * Purpose : Displays campsite details, reviews, and links to screen where lotteries are entered.
- * Role : Opened from MainActivity.kt with non-null campsite and opens CampsiteDetailsScreen2.kt by hiding content when variable is set to true
- * Outstanding issues : None, to my knowledge
+ * Purpose: Displays the details of a specific campsite, including images, information, and a list of reviews.
+ * Allows users to submit a new rating, and allows administrators to remove existing reviews.
+ * Also displays links to screen where lotteries are entered (CampsiteDetailsScreen2.kt) by hiding content when variable is set to true.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,19 +40,24 @@ fun CampsiteDetailsScreen(
     campsite: Campsite,
     userId: String,
     onBack: () -> Unit,
-    onRateCampsite: (Int, String, () -> Unit, (String) -> Unit) -> Unit
+    isAdmin: Boolean = false,
+    onDeleteReview: (Review, () -> Unit, (String) -> Unit) -> Unit = { _, _, _ -> },
+    onRateCampsite: (Int, String, () -> Unit, (String) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showRateDialog by remember { mutableStateOf(false) }
     var reviews by remember { mutableStateOf<List<Review>>(emptyList()) }
+    var reviewToDelete by remember { mutableStateOf<Review?>(null) }
 
     LaunchedEffect(campsite.id) {
         DBConnector.db.collection("reviews")
             .whereEqualTo("campsiteId", campsite.id)
             .get()
             .addOnSuccessListener { querySnapshot ->
-                reviews = querySnapshot.toObjects(Review::class.java)
+                reviews = querySnapshot.documents.mapNotNull { doc ->
+                    doc.toObject(Review::class.java)?.copy(id = doc.id)
+                }
             }
             .addOnFailureListener {
                 // Silently ignore or log error
@@ -65,138 +70,132 @@ fun CampsiteDetailsScreen(
     var nextPage by remember { mutableStateOf<Boolean>(false) }
 
     if (!nextPage) {
-
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                TopAppBar(
-                    title = {
-                        Text("Campsite Details")
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowBack,
-                                contentDescription = "Go back"
-                            )
-                        }
-                    }
-                )
-            }
-        ) { padding ->
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp)
-            ) {
-
-                // Campsite images
-                if (campsite.promotionalImages.isNotEmpty()) {
-
-                    LazyRow(
-                        horizontalArrangement =
-                            Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(campsite.promotionalImages) { imageUrl ->
-
-                            AsyncImage(
-                                model = imageUrl,
-                                contentDescription =
-                                    "${campsite.name} image",
-                                modifier = Modifier
-                                    .width(280.dp)
-                                    .height(190.dp),
-                                contentScale = ContentScale.Crop
-                            )
-                        }
-                    }
-
-                } else {
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(190.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("No campsite images available")
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = campsite.name,
-                    style = MaterialTheme.typography.headlineMedium
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text("Location: ${campsite.location}")
-
-                Text(
-                    "Maximum guests: ${campsite.maximumOccupancy}"
-                )
-
-                Text(
-                    "Price per night: \$${campsite.pricePerNight}"
-                )
-
-                Text(
-                    "Rating: ${
-                        String.format(
-                            "%.1f",
-                            campsite.averageRating
+            TopAppBar(
+                title = {
+                    Text("Campsite Details")
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Go back"
                         )
-                    }/5 (${campsite.ratingCount} reviews)"
-                )
+                    }
+                }
+            )
+        }
+    ) { padding ->
 
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = { showRateDialog = true }) {
-                    Text("Rate Campsite")
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+
+            // Campsite images
+            if (campsite.promotionalImages.isNotEmpty()) {
+
+                LazyRow(
+                    horizontalArrangement =
+                        Arrangement.spacedBy(8.dp)
+                ) {
+                    items(campsite.promotionalImages) { imageUrl ->
+
+                        AsyncImage(
+                            model = imageUrl,
+                            contentDescription =
+                                "${campsite.name} image",
+                            modifier = Modifier
+                                .width(280.dp)
+                                .height(190.dp),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                 }
 
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
+            } else {
 
-                Text(
-                    text = "Description",
-                    style = MaterialTheme.typography.titleMedium
-                )
-
-                Text(
-                    campsite.description.ifBlank {
-                        "No description available."
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(190.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("No campsite images available")
                     }
-                )
+                }
+            }
 
-                Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-                Text(
-                    text = "Rules and Policies",
-                    style = MaterialTheme.typography.titleMedium
-                )
+            Text(
+                text = campsite.name,
+                style = MaterialTheme.typography.headlineMedium
+            )
 
-                Text(
-                    campsite.rulesAndPolicy.ifBlank {
-                        "No rules or policies provided."
-                    }
-                )
+            Spacer(modifier = Modifier.height(8.dp))
 
-                Spacer(modifier = Modifier.height(12.dp))
+            Text("Location: ${campsite.location}")
 
-                Text(
-                    text = "Tags",
-                    style = MaterialTheme.typography.titleMedium
-                )
+            Text(
+                "Maximum guests: ${campsite.maximumOccupancy}"
+            )
+
+            Text(
+                "Price per night: \$${campsite.pricePerNight}"
+            )
+
+            Text(
+                "Rating: ${String.format("%.1f", campsite.averageRating)}/5 (${campsite.ratingCount} reviews)"
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(onClick = { showRateDialog = true }) {
+                Text("Rate Campsite")
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp)
+            )
+
+            Text(
+                text = "Description",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Text(
+                campsite.description.ifBlank {
+                    "No description available."
+                }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "Rules and Policies",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Text(
+                campsite.rulesAndPolicy.ifBlank {
+                    "No rules or policies provided."
+                }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "Tags",
+                style = MaterialTheme.typography.titleMedium
+            )
 
                 Text(
                     campsite.tags.joinToString(", ").ifBlank {
@@ -216,25 +215,29 @@ fun CampsiteDetailsScreen(
                     text = "Reviews",
                     style = MaterialTheme.typography.titleMedium
                 )
-
+                
                 Spacer(modifier = Modifier.height(12.dp))
 
                 if (reviews.isEmpty()) {
                     Text("No reviews yet.", style = MaterialTheme.typography.bodyMedium)
                 } else {
                     reviews.forEach { review ->
-                        ReviewItem(review)
+                        ReviewItem(
+                            review = review,
+                            isAdmin = isAdmin,
+                            onDeleteClick = { reviewToDelete = review }
+                        )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
-
+                
                 Spacer(modifier = Modifier.height(80.dp))
             }
 
             if (showRateDialog) {
                 RateCampsiteDialog(
                     onDismiss = { showRateDialog = false },
-                    onSubmit = { rating, reviewText ->
+                    onSubmit = { rating: Int, reviewText: String ->
                         if (rating == 0) {
                             scope.launch {
                                 snackbarHostState.showSnackbar("Error: Please select a star rating.")
@@ -260,13 +263,44 @@ fun CampsiteDetailsScreen(
                 )
             }
         }
+        if (reviewToDelete != null) {
+            AlertDialog(
+                onDismissRequest = { reviewToDelete = null },
+                title = { Text("Remove Rating?") },
+                text = { Text("This rating will be permanently removed.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val review = reviewToDelete!!
+                        onDeleteReview(review, {
+                            reviewToDelete = null
+                            reviews = reviews.filter { it.id != review.id }
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Rating removed successfully!")
+                            }
+                        }, { errorMsg ->
+                            reviewToDelete = null
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Error: $errorMsg")
+                            }
+                        })
+                    }) {
+                        Text("Confirm", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { reviewToDelete = null }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     } else {
         CampsiteDetailsScreen2(
             userId = userId,
             campsite = campsite,
-                onBack = { nextPage = false })
-
-}
+            onBack = { nextPage = false }
+        )
+    }
 }
 
 @Composable
@@ -360,8 +394,11 @@ fun RateCampsiteDialog(
     }
 }
 
+/**
+ * Displays a single review card on a campsite
+ */
 @Composable
-fun ReviewItem(review: Review) {
+fun ReviewItem(review: Review, isAdmin: Boolean, onDeleteClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -394,8 +431,7 @@ fun ReviewItem(review: Review) {
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
-
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = review.reviewerName.ifBlank { "Anonymous" },
                         style = MaterialTheme.typography.labelLarge
@@ -412,6 +448,11 @@ fun ReviewItem(review: Review) {
                             text = review.rating.toString(),
                             style = MaterialTheme.typography.bodySmall
                         )
+                    }
+                }
+                if (isAdmin) {
+                    TextButton(onClick = onDeleteClick) {
+                        Text("Remove", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
