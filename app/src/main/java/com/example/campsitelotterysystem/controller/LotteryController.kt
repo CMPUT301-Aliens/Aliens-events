@@ -11,7 +11,7 @@ import com.example.campsitelotterysystem.model.Campsite
 /**
  * Purpose: Checks, saves, and finds lotteries, gets the entrants on a waitlist, draws the winners (#35),
  * checks and builds waitlist notifications (#43), finds which campsites are already in a lottery (#16),
- * saves owners' edits (#33), and checks the waitlist capacity (#34).
+ * saves owners' edits (#33), checks the waitlist capacity (#34), and checks when winners can book (#18).
  * Role: Sits between the lottery screens and LotteryDB and UserDB. Invalid lotteries are never saved.
  * Outstanding issues: There is no server, so the draw runs when a screen calls drawIfReady after registration ends.
  * Nothing sets a lottery to "closed" yet, so after the draw its campsites can't be put in a new lottery.
@@ -279,6 +279,24 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
      */
     fun campsiteNames(campsiteIds: List<String>, campsites: List<Campsite>): List<String> {
         return campsiteIds.map { id -> campsites.firstOrNull { it.id == id }?.name ?: id }
+    }
+
+    /**
+     * Checks whether an entrant can confirm a reservation from this lottery right now (#18).
+     * Only winners can book, and only while the booking period is open.
+     * Returns a list of problems, or an empty list if they can book.
+     */
+    fun validateBookingConfirmation(lottery: Lottery, entrantId: String, now: Date): List<String> {
+        if (entrantId !in lottery.winners) {
+            return listOf("Only lottery winners can confirm a reservation.")
+        }
+        if (now.before(lottery.bookingStartDate)) {
+            return listOf("The booking period hasn't started yet.")
+        }
+        if (!lottery.isBookingOpen(now)) {
+            return listOf("The booking period has ended.")
+        }
+        return emptyList()
     }
 
 

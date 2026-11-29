@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
 
-/** Unit tests for Lottery.isRegistrationOpen, Lottery.isReadyToDraw, Lottery.canBeEdited, and Lottery.isWaitlistFull. */
+/** Unit tests for Lottery.isRegistrationOpen, Lottery.isReadyToDraw, Lottery.canBeEdited, Lottery.isWaitlistFull, and Lottery.isBookingOpen. */
 class LotteryTest {
 
     private val lottery = Lottery(
@@ -112,5 +112,37 @@ class LotteryTest {
             waitlistCapacity = 2
         )
         assertTrue(full.isWaitlistFull())
+    }
+
+    // #18: a drawn lottery whose booking period runs from 3000 to 4000.
+    private val drawnLottery = lottery.copy(
+        status = "drawn",
+        bookingStartDate = Date(3000),
+        bookingEndDate = Date(4000)
+    )
+
+    @Test
+    fun bookingIsClosedBeforeTheDraw() {
+        assertFalse(drawnLottery.copy(status = "open").isBookingOpen(Date(3500)))
+    }
+
+    @Test
+    fun bookingIsClosedBeforeBookingStarts() {
+        assertFalse(drawnLottery.isBookingOpen(Date(2999)))
+    }
+
+    @Test
+    fun bookingIsOpenAtExactStart() {
+        assertTrue(drawnLottery.isBookingOpen(Date(3000)))
+    }
+
+    @Test
+    fun bookingIsOpenDuringPeriod() {
+        assertTrue(drawnLottery.isBookingOpen(Date(3500)))
+    }
+
+    @Test
+    fun bookingIsClosedAfterBookingEnds() {
+        assertFalse(drawnLottery.isBookingOpen(Date(4001)))
     }
 }
