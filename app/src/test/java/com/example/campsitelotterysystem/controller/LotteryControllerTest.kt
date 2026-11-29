@@ -801,7 +801,6 @@ class LotteryControllerTest {
         )
         assertTrue(db.detailsUpdated.isEmpty())
     }
-<<<<<<< HEAD
 
     // #18: a drawn lottery Avery won. Booking runs from 3000 to 4000.
     private val wonLottery = validLottery.copy(status = "drawn", winners = listOf(avery))
