@@ -28,14 +28,16 @@ import androidx.compose.foundation.background
 import kotlinx.coroutines.launch
 
 /**
- * Purpose: Displays the details of a specific campsite, including images, information, and a list of reviews.
- * Allows users to submit a new rating, and allows administrators to remove existing reviews.
+ * Purpose : Displays campsite details, reviews, and links to screen where lotteries are entered.
+ * Role : Opened from MainActivity.kt with non-null campsite and opens CampsiteDetailsScreen2.kt by hiding content when variable is set to true
+ * Outstanding issues : None, to my knowledge
  */
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CampsiteDetailsScreen(
     campsite: Campsite,
+    userId: String,
     onBack: () -> Unit,
     isAdmin: Boolean = false,
     onDeleteReview: (Review, () -> Unit, (String) -> Unit) -> Unit = { _, _, _ -> },
@@ -64,10 +66,13 @@ fun CampsiteDetailsScreen(
     BackHandler {
         onBack()
     }
+    
+    var nextPage by remember { mutableStateOf<Boolean>(false) }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
+    if (!nextPage) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
             TopAppBar(
                 title = {
                     Text("Campsite Details")
@@ -192,40 +197,44 @@ fun CampsiteDetailsScreen(
                 style = MaterialTheme.typography.titleMedium
             )
 
-            Text(
-                campsite.tags.joinToString(", ").ifBlank {
-                    "No tags available."
+                Text(
+                    campsite.tags.joinToString(", ").ifBlank {
+                        "No tags available."
+                    }
+                )
+
+                Button(onClick = { nextPage = true }) {
+                    Text("Proceed to booking page")
                 }
-            )
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 16.dp)
-            )
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
 
-            Text(
-                text = "Reviews",
-                style = MaterialTheme.typography.titleMedium
-            )
-            
-            Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Reviews",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                
+                Spacer(modifier = Modifier.height(12.dp))
 
-            if (reviews.isEmpty()) {
-                Text("No reviews yet.", style = MaterialTheme.typography.bodyMedium)
-            } else {
-                reviews.forEach { review ->
-                    ReviewItem(
-                        review = review,
-                        isAdmin = isAdmin,
-                        onDeleteClick = { reviewToDelete = review }
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                if (reviews.isEmpty()) {
+                    Text("No reviews yet.", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    reviews.forEach { review ->
+                        ReviewItem(
+                            review = review,
+                            isAdmin = isAdmin,
+                            onDeleteClick = { reviewToDelete = review }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
                 }
+                
+                Spacer(modifier = Modifier.height(80.dp))
             }
-            
-            Spacer(modifier = Modifier.height(80.dp))
-        }
 
-        if (showRateDialog) {
+            if (showRateDialog) {
             RateCampsiteDialog(
                 onDismiss = { showRateDialog = false },
                 onSubmit = { rating, reviewText ->
@@ -284,6 +293,13 @@ fun CampsiteDetailsScreen(
                 }
             )
         }
+    }
+    } else {
+        CampsiteDetailsScreen2(
+            userId = userId,
+            campsite = campsite,
+            onBack = { nextPage = false }
+        )
     }
 }
 

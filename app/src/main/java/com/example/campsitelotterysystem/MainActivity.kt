@@ -130,6 +130,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             CampsiteDetailsScreen(
                                 campsite = campsite,
+                                userId = deviceId,
                                 onBack = { selectedCampsite = null },
                                 isAdmin = currentUser?.role == "admin",
                                 // allows admin to remove campsite ratings
@@ -138,14 +139,12 @@ class MainActivity : ComponentActivity() {
                                     // delete the review from the Firestore collection
                                     db.collection("reviews").document(review.id).delete()
                                         .addOnSuccessListener {
-                                            // calculate the new rating
                                             val newCount = if (campsite.ratingCount > 1) campsite.ratingCount - 1 else 0
                                             val newAvg = if (newCount > 0) ((campsite.averageRating * campsite.ratingCount) - review.rating) / newCount else 0.0
                                             val updatedCampsite = campsite.copy(
                                                 averageRating = newAvg,
                                                 ratingCount = newCount
                                             )
-                                            // save the new rating
                                             campsiteController.updateCampsite(
                                                 campsite = updatedCampsite,
                                                 onSuccess = {
