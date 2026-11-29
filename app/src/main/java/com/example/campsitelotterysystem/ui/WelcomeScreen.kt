@@ -31,13 +31,16 @@ import com.example.campsitelotterysystem.model.User
 @Composable
 fun WelcomeScreen(
     userDB: UserDB = remember { FirestoreUserDB() },
+    deviceId: String? = null,
     onSelectEntrant: (User) -> Unit,
     onSelectOwner: (User) -> Unit,
     onSelectAdmin: (User) -> Unit,
     onOpenPolicy: () -> Unit
 ) {
     val context = LocalContext.current
-    val deviceId = remember { getCurrentUserId(context) }
+    val resolvedDeviceId = remember(deviceId) {
+        deviceId ?: getCurrentUserId(context) ?: "test-device-id"
+    }
 
     var currentUser by remember { mutableStateOf<User?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -45,9 +48,9 @@ fun WelcomeScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     // Automatically sign in / register with Device ID on launch (US 01.09.01)
-    LaunchedEffect(deviceId) {
+    LaunchedEffect(resolvedDeviceId) {
         userDB.getOrCreateUser(
-            deviceId = deviceId,
+            deviceId = resolvedDeviceId,
             onSuccess = { user ->
                 currentUser = user
                 isLoading = false

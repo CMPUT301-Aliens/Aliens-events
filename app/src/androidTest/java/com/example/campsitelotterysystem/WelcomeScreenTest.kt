@@ -34,6 +34,7 @@ class WelcomeScreenTest {
     ) : UserDB {
         var signedInDeviceId: String? = null
         val updatedUsers = mutableListOf<User>()
+        private var pendingSignInSuccess: ((User) -> Unit)? = null
 
         override fun getOrCreateUser(
             deviceId: String,
@@ -41,12 +42,21 @@ class WelcomeScreenTest {
             onFailure: (Exception) -> Unit
         ) {
             signedInDeviceId = deviceId
-            if (holdSignInResponse) return
+            if (holdSignInResponse) {
+                pendingSignInSuccess = onSuccess
+                return
+            }
             if (failSignIn) {
                 onFailure(Exception("Simulated sign-in failure"))
             } else {
                 onSuccess(User(deviceId = deviceId, role = "entrant"))
             }
+        }
+
+        fun completeHeldSignIn() {
+            val id = signedInDeviceId ?: "test-device-1"
+            pendingSignInSuccess?.invoke(User(deviceId = id, role = "entrant"))
+            pendingSignInSuccess = null
         }
 
         override fun updateProfile(
@@ -107,10 +117,12 @@ class WelcomeScreenTest {
     fun roleButtonsStayDisabledWhileSigningIn() {
         val fakeDB = FakeUserDB(holdSignInResponse = true)
 
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MaterialTheme {
                 WelcomeScreen(
                     userDB = fakeDB,
+                    deviceId = "test-device-1",
                     onSelectEntrant = {},
                     onSelectOwner = {},
                     onSelectAdmin = {},
@@ -118,11 +130,19 @@ class WelcomeScreenTest {
                 )
             }
         }
+        composeRule.mainClock.advanceTimeByFrame()
 
         composeRule.onNodeWithText("Signing in automatically with Device ID...").assertIsDisplayed()
         composeRule.onNodeWithText("Entrant").assertIsNotEnabled()
         composeRule.onNodeWithText("Campsite Owner").assertIsNotEnabled()
         composeRule.onNodeWithText("Administrator").assertIsNotEnabled()
+
+        // Finish sign-in and re-enable clock so CircularProgressIndicator stops before Activity teardown
+        composeRule.runOnUiThread {
+            fakeDB.completeHeldSignIn()
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
     }
 
     @Test
