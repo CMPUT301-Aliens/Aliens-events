@@ -39,10 +39,12 @@ import com.example.campsitelotterysystem.ui.CampsiteSearchScreen
 import com.example.campsitelotterysystem.ui.OwnerDashboardActivity
 import com.example.campsitelotterysystem.ui.ProfileScreen
 import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
+import com.example.campsitelotterysystem.ui.PolicyScreen
+import com.example.campsitelotterysystem.ui.WelcomeScreen
 import android.widget.Toast
 
 /** Which screen is showing. Waitlists and Bookings are not built yet. */
-private enum class AppScreen { SEARCH, PROFILE, WIN }
+private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,12 +74,40 @@ class MainActivity : ComponentActivity() {
             }
 
             CampsiteLotterySystemTheme {
-                var screen by rememberSaveable { mutableStateOf(AppScreen.SEARCH) }
+//                var screen by rememberSaveable { mutableStateOf(AppScreen.SEARCH) }
+                var screen by rememberSaveable { mutableStateOf(AppScreen.WELCOME) }
                 // Campsite isn't saveable, so this resets to search after a rotation.
                 var selectedCampsite by remember { mutableStateOf<Campsite?>(null) }
                 var winLottery by remember { mutableStateOf<com.example.campsitelotterysystem.model.Lottery?>(null) }
 
                 when (screen) {
+                    AppScreen.WELCOME -> {
+                        WelcomeScreen(
+                            onSelectEntrant = { user ->
+                                currentUser = user
+                                selectedCampsite = null
+                                screen = AppScreen.SEARCH
+                            },
+                            onSelectOwner = { user ->
+                                currentUser = user
+                                startActivity(Intent(this@MainActivity, OwnerDashboardActivity::class.java))
+                            },
+                            onSelectAdmin = { user ->
+                                currentUser = user
+                                startActivity(Intent(this@MainActivity, AdminDashboardActivity::class.java))
+                            },
+                            onOpenPolicy = {
+                                screen = AppScreen.POLICY
+                            }
+                        )
+                    }
+
+                    AppScreen.POLICY -> {
+                        PolicyScreen(
+                            onBack = { screen = AppScreen.WELCOME }
+                        )
+                    }
+
                     AppScreen.SEARCH -> {
                         val campsite = selectedCampsite
                         if (campsite == null) {
@@ -225,6 +255,10 @@ class MainActivity : ComponentActivity() {
                             onOpenSearch = {
                                 selectedCampsite = null
                                 screen = AppScreen.SEARCH
+                            },
+                            onDeleted = {
+                                selectedCampsite = null
+                                screen = AppScreen.WELCOME
                             }
                         )
                     }
