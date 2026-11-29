@@ -16,6 +16,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 
 @RunWith(AndroidJUnit4::class)
 class CampsiteUiTest {
@@ -64,9 +67,13 @@ class CampsiteUiTest {
         }
 
         composeRule.onNodeWithText("Find Campsites").assertIsDisplayed()
-        composeRule.onNodeWithText("Pine Lake Campground").assertIsDisplayed()
-        composeRule.onNodeWithText("River Camp").assertIsDisplayed()
         composeRule.onNodeWithText("2 campsites found").assertIsDisplayed()
+        composeRule.onNodeWithText("Pine Lake Campground").assertIsDisplayed()
+
+        // Scroll the LazyColumn down so the second campsite card enters the viewport
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasText("River Camp"))
+        composeRule.onNodeWithText("River Camp").assertIsDisplayed()
     }
 
     @Test
