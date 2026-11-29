@@ -63,7 +63,6 @@ import com.example.campsitelotterysystem.db.FirestoreNotificationDB
  * were added. View Waitlist opens LotteryManagementActivity.
  * Outstanding issues: Past dates are only blocked when editing, not when creating a lottery.
  * There is no inbox screen yet, so the other owners' invites can only be seen in the admin logs.
- * Outstanding issues: Past dates are only blocked when editing, not when creating a lottery.
  */
 class LotteryEditActivity : ComponentActivity() {
     companion object {
@@ -88,7 +87,7 @@ class LotteryEditActivity : ComponentActivity() {
 
 }
 /**
- * Shows the owner's lottery screen for a campsite  * Shows the owner's lottery screen for a campsite (#15, #17, #32, #16, #33, #34, #18, #111).
+ * Shows the owner's lottery screen for a campsite (#15, #17, #32, #16, #33, #34, #18, #111).
  * If the campsite has no lottery, the owner fills in the form and publishes one.
  * If it has one, the screen shows its details, with an Edit Lottery button until registration ends.
  *
