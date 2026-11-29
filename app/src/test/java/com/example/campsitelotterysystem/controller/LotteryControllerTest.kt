@@ -14,7 +14,7 @@ import kotlin.random.Random
 import com.example.campsitelotterysystem.model.Campsite
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 
-/** Unit tests for LotteryController's validation, saving, editing, waitlist, draw, waitlist notifications, and campsite lookups, using a fake database. */
+/** Unit tests for LotteryController's validation, saving, editing, waitlist, draw, waitlist notifications, campsite lookups, and booking checks, using a fake database. */
 
 class LotteryControllerTest {
 
@@ -731,6 +731,7 @@ class LotteryControllerTest {
 
 
 
+
     @Test
     fun lotteryWithNoCapacityIsValid() {
         assertTrue(controller.validateLottery(validLottery.copy(waitlistCapacity = null)).isEmpty())
@@ -799,5 +800,37 @@ class LotteryControllerTest {
             errors
         )
         assertTrue(db.detailsUpdated.isEmpty())
+    }
+
+    // #18: a drawn lottery Avery won. Booking runs from 3000 to 4000.
+    private val wonLottery = validLottery.copy(status = "drawn", winners = listOf(avery))
+
+    @Test
+    fun winnerCanBookDuringBookingPeriod() {
+        assertTrue(controller.validateBookingConfirmation(wonLottery, avery, Date(3500)).isEmpty())
+    }
+
+    @Test
+    fun nonWinnerCannotBook() {
+        assertEquals(
+            listOf("Only lottery winners can confirm a reservation."),
+            controller.validateBookingConfirmation(wonLottery, maya, Date(3500))
+        )
+    }
+
+    @Test
+    fun winnerCannotBookBeforeBookingStarts() {
+        assertEquals(
+            listOf("The booking period hasn't started yet."),
+            controller.validateBookingConfirmation(wonLottery, avery, Date(2500))
+        )
+    }
+
+    @Test
+    fun winnerCannotBookAfterBookingEnds() {
+        assertEquals(
+            listOf("The booking period has ended."),
+            controller.validateBookingConfirmation(wonLottery, avery, Date(4500))
+        )
     }
 }

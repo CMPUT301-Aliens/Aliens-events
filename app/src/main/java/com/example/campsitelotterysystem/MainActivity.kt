@@ -39,10 +39,10 @@ import com.example.campsitelotterysystem.ui.CampsiteSearchScreen
 import com.example.campsitelotterysystem.ui.OwnerDashboardActivity
 import com.example.campsitelotterysystem.ui.ProfileScreen
 import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
+import android.widget.Toast
 
 /** Which screen is showing. Waitlists and Bookings are not built yet. */
-private enum class AppScreen { SEARCH, PROFILE }
-
+private enum class AppScreen { SEARCH, PROFILE, WIN }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
                 var screen by rememberSaveable { mutableStateOf(AppScreen.SEARCH) }
                 // Campsite isn't saveable, so this resets to search after a rotation.
                 var selectedCampsite by remember { mutableStateOf<Campsite?>(null) }
+                var winLottery by remember { mutableStateOf<com.example.campsitelotterysystem.model.Lottery?>(null) }
 
                 when (screen) {
                     AppScreen.SEARCH -> {
@@ -84,8 +85,24 @@ class MainActivity : ComponentActivity() {
                                 CampsiteSearchScreen(
                                     controller = campsiteController,
                                     onCampsiteClick = { selectedCampsite = it },
-                                    onOpenProfile = { screen = AppScreen.PROFILE }
+                                    onOpenProfile = { screen = AppScreen.PROFILE },
+                                    onOpenWaitlists = {
+                                        // Opens the win screen for a lottery this device won. Owen A.'s waitlists screen should replace this.
+                                        FirestoreLotteryDB().getLotteriesWithUserInWaitlist(deviceId, onSuccess = { list ->
+                                            val won = list.firstOrNull { deviceId in it.winners }
+                                            if (won != null) {
+                                                winLottery = won
+                                                screen = AppScreen.WIN
+                                            } else {
+                                                Toast.makeText(this@MainActivity, "You have no lottery wins yet.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }, onFailure = {
+                                            Log.e("Win", "Could not load lotteries", it)
+                                            Toast.makeText(this@MainActivity, "Could not load your waitlists.", Toast.LENGTH_SHORT).show()
+                                        })
+                                    }
                                 )
+
                                 Row(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
@@ -93,8 +110,7 @@ class MainActivity : ComponentActivity() {
                                         .padding(16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-
-                          // Temporary button to test MessageActivity — remove before final PR - adds random values for recipientID, reservationID, header
+                                    // Temporary buttons for testing. Remove before the final PR.
                                     ExtendedFloatingActionButton(
                                         onClick = {
                                             val intent = Intent(
@@ -107,35 +123,49 @@ class MainActivity : ComponentActivity() {
                                             }
                                             startActivity(intent)
                                         }
-                                    ) {
-                                        Text("Test Chat")
-                                    }
+                                    ) { Text("Test Chat") }
 
-                                    // Button to open Admin Dashboard Activity
                                     ExtendedFloatingActionButton(
-                                        onClick = {
-                                            startActivity(Intent(this@MainActivity,
-                                                AdminDashboardActivity::class.java))
-                                        }
-                                    ) {
-                                        Text("Admin Dashboard")
-                                    }
+                                        onClick = { startActivity(Intent(this@MainActivity, AdminDashboardActivity::class.java)) }
+                                    ) { Text("Admin Dashboard") }
 
-                                    // Button to open Owner Dashboard Activity
                                     ExtendedFloatingActionButton(
-                                        onClick = {
-                                            startActivity(Intent(this@MainActivity, OwnerDashboardActivity::class.java))
-                                        }
-                                    ) {
-                                        Text("Owner")
-                                    }
+                                        onClick = { startActivity(Intent(this@MainActivity, OwnerDashboardActivity::class.java)) }
+                                    ) { Text("Owner") }
                                 }
                             }
-                        } else {
+                        }else {
                             CampsiteDetailsScreen(
                                 campsite = campsite,
                                 userId = deviceId,
                                 onBack = { selectedCampsite = null },
+                                isAdmin = currentUser?.role == "admin",
+                                // allows admin to remove campsite ratings
+                                onDeleteReview = { review, onComplete, onError ->
+                                    val db = com.example.campsitelotterysystem.db.DBConnector.db
+                                    // delete the review from the Firestore collection
+                                    db.collection("reviews").document(review.id).delete()
+                                        .addOnSuccessListener {
+                                            val newCount = if (campsite.ratingCount > 1) campsite.ratingCount - 1 else 0
+                                            val newAvg = if (newCount > 0) ((campsite.averageRating * campsite.ratingCount) - review.rating) / newCount else 0.0
+                                            val updatedCampsite = campsite.copy(
+                                                averageRating = newAvg,
+                                                ratingCount = newCount
+                                            )
+                                            campsiteController.updateCampsite(
+                                                campsite = updatedCampsite,
+                                                onSuccess = {
+                                                    selectedCampsite = updatedCampsite
+                                                    onComplete()
+                                                },
+                                                onInvalid = { onError("Invalid campsite data") },
+                                                onFailure = { onError(it.message ?: "Failed to update rating") }
+                                            )
+                                        }
+                                        .addOnFailureListener {
+                                            onError(it.message ?: "Failed to delete review")
+                                        }
+                                },
                                 onRateCampsite = { rating, text, onComplete, onError ->
                                     val db = com.example.campsitelotterysystem.db.DBConnector.db
                                     db.collection("reviews")
@@ -197,6 +227,17 @@ class MainActivity : ComponentActivity() {
                                 screen = AppScreen.SEARCH
                             }
                         )
+                    }
+                    AppScreen.WIN -> {
+                        BackHandler { winLottery = null; screen = AppScreen.SEARCH }
+                        winLottery?.let {
+                            com.example.campsitelotterysystem.ui.LotteryWinScreen(
+                                lottery = it,
+                                onBack = { winLottery = null; screen = AppScreen.SEARCH },
+                                onReserved = { winLottery = null; screen = AppScreen.SEARCH }, // #53 will open the confirmation screen
+                                onDeclined = { winLottery = null; screen = AppScreen.SEARCH }
+                            )
+                        }
                     }
                 }
             }
