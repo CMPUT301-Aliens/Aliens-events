@@ -54,7 +54,7 @@ import com.example.campsitelotterysystem.db.FirestoreCampsiteDB
 import com.example.campsitelotterysystem.model.Campsite
 
 /**
- * Purpose: The owner's screen for creating, viewing, and editing a lottery (#15, #17, #32, #16, #33, #34).
+ * Purpose: The owner's screen for creating, viewing, and editing a lottery (#15, #17, #32, #16, #33, #34, #18).
  * Role: Opened by the Manage Lottery button with EXTRA_CAMPSITE_ID. The owner can add more of
  * their campsites to the lottery and edit it until registration ends. Sends the lottery to
  * LotteryController and shows the result. View Waitlist opens LotteryManagementActivity.
@@ -83,7 +83,7 @@ class LotteryEditActivity : ComponentActivity() {
 
 }
 /**
- * Shows the owner's lottery screen for a campsite (#15, #17, #32, #16, #33, #34).
+ * Shows the owner's lottery screen for a campsite (#15, #17, #32, #16, #33, #34, #18).
  * If the campsite has no lottery, the owner fills in the form and publishes one.
  * If it has one, the screen shows its details, with an Edit Lottery button until registration ends.
  *

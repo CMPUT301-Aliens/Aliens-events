@@ -4,7 +4,8 @@ import java.util.Date
  * Purpose: Data model for one campsite lottery.
  * Role: Stored in the "lotteries" Firestore collection. Created by LotteryController
  * and read by entrants who join the waiting list. status changes from "open" to "drawn"
- * when the draw (#35) runs. isWaitlistFull (#34) tells the join code when the waitlist is full.
+ * when the draw (#35) runs. isWaitlistFull (#34) tells the join code when the waitlist is full,
+ * and isBookingOpen (#18) tells the booking screen when winners can book.
  * Outstanding issues: None
  * @property id Firestore document ID
  * @property ownerId device ID of the owner who created the lottery
@@ -77,5 +78,17 @@ data class Lottery(
     fun isWaitlistFull(): Boolean {
         val capacity = waitlistCapacity ?: return false
         return waitingList.size >= capacity
+    }
+
+    /**
+     * Checks whether lottery winners can confirm their reservations right now (#18).
+     *
+     * @param now the current time
+     * @return true if the draw has run and now is between the booking start and end, inclusive
+     */
+    fun isBookingOpen(now: Date): Boolean {
+        return status == "drawn" &&
+                !now.before(bookingStartDate) &&
+                !now.after(bookingEndDate)
     }
 }
