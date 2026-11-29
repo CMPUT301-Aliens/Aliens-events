@@ -139,6 +139,33 @@ class MainActivity : ComponentActivity() {
                                 campsite = campsite,
                                 userId = deviceId,
                                 onBack = { selectedCampsite = null },
+                                isAdmin = currentUser?.role == "admin",
+                                // allows admin to remove campsite ratings
+                                onDeleteReview = { review, onComplete, onError ->
+                                    val db = com.example.campsitelotterysystem.db.DBConnector.db
+                                    // delete the review from the Firestore collection
+                                    db.collection("reviews").document(review.id).delete()
+                                        .addOnSuccessListener {
+                                            val newCount = if (campsite.ratingCount > 1) campsite.ratingCount - 1 else 0
+                                            val newAvg = if (newCount > 0) ((campsite.averageRating * campsite.ratingCount) - review.rating) / newCount else 0.0
+                                            val updatedCampsite = campsite.copy(
+                                                averageRating = newAvg,
+                                                ratingCount = newCount
+                                            )
+                                            campsiteController.updateCampsite(
+                                                campsite = updatedCampsite,
+                                                onSuccess = {
+                                                    selectedCampsite = updatedCampsite
+                                                    onComplete()
+                                                },
+                                                onInvalid = { onError("Invalid campsite data") },
+                                                onFailure = { onError(it.message ?: "Failed to update rating") }
+                                            )
+                                        }
+                                        .addOnFailureListener {
+                                            onError(it.message ?: "Failed to delete review")
+                                        }
+                                },
                                 onRateCampsite = { rating, text, onComplete, onError ->
                                     val db = com.example.campsitelotterysystem.db.DBConnector.db
                                     db.collection("reviews")
