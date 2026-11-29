@@ -21,6 +21,7 @@ import com.example.campsitelotterysystem.model.Filter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.campsitelotterysystem.controller.MatchScoreCalculator
 
 /**
  * Purpose : Entrant "Find Campsites" screen (US 01.01.01 search, US 01.01.02 filter,
@@ -31,17 +32,17 @@ import java.util.Locale
  *        name, location and tags. Tapping a card hands that campsite to the caller, which
  *        opens the details screen.
  * Outstanding issues : Dates are typed as yyyy-MM-dd. The tents slider is shown but disabled
- *                      and is not part of the filter. In the menu, only Profile is linked;
- *                      Waitlists and Bookings are not built yet, and Explore / Search just
- *                      closes the menu. Unpublished campsites are not hidden. The
- *                      "TEMPORARY DEBUG LOG" of image URLs should be removed before release.
+ *                      and is not part of the filter. In the menu, Profile and Waitlists are linked
+ *                      (Waitlists opens the win screen only);
+ *                      Bookings is not built yet, and Explore / Search just closes the menu.
  *
  */
 @Composable
 fun CampsiteSearchScreen(
     controller: CampsiteController,
     onCampsiteClick: (Campsite) -> Unit,
-    onOpenProfile: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    onOpenWaitlists: () -> Unit = {}
 ) {
     var searchText by remember { mutableStateOf("") }
     var allCampsites by remember { mutableStateOf<List<Campsite>>(emptyList()) }
@@ -58,6 +59,8 @@ fun CampsiteSearchScreen(
     var people by remember { mutableFloatStateOf(0f) }
     var filterError by remember { mutableStateOf<String?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
+    val matchScore = remember { MatchScoreCalculator() }
+    var rankByMatch by remember { mutableStateOf(false) }
 
     fun parse(text: String): Date? =
         if (text.isBlank()) null else runCatching { format.parse(text) }.getOrNull()
@@ -84,12 +87,14 @@ fun CampsiteSearchScreen(
 
     // Filter first, then apply the name/location/tag search on top.
     val searchTerm = searchText.trim()
-    val campsites = controller.filterCampsites(allCampsites, applied).filter { campsite ->
-        searchTerm.isBlank() ||
-                campsite.name.contains(searchTerm, ignoreCase = true) ||
-                campsite.location.contains(searchTerm, ignoreCase = true) ||
-                campsite.tags.any { it.contains(searchTerm, ignoreCase = true) }
-    }
+    fun matchesSearch(c: Campsite) = searchTerm.isBlank() ||
+            c.name.contains(searchTerm, ignoreCase = true) ||
+            c.location.contains(searchTerm, ignoreCase = true) ||
+            c.tags.any { it.contains(searchTerm, ignoreCase = true) }
+    val ranked: List<Pair<Campsite, Int?>> =
+        if (rankByMatch) matchScore.rank(allCampsites.filter { matchesSearch(it) }, applied)
+        else controller.filterCampsites(allCampsites, applied).filter { matchesSearch(it) }.map { it to null }
+    val campsites = ranked.map { it.first }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -109,7 +114,10 @@ fun CampsiteSearchScreen(
                             onDismissRequest = { menuExpanded = false }
                         ) {
                             DropdownMenuItem(text = { Text("Explore / Search") }, onClick = { menuExpanded = false })
-                            DropdownMenuItem(text = { Text("Waitlists") }, onClick = { menuExpanded = false })
+                            DropdownMenuItem(
+                                text = { Text("Waitlists") },
+                                onClick = { menuExpanded = false; onOpenWaitlists() }
+                            )
                             DropdownMenuItem(text = { Text("Bookings") }, onClick = { menuExpanded = false })
                             DropdownMenuItem(
                                 text = { Text("Profile") },
@@ -178,6 +186,10 @@ fun CampsiteSearchScreen(
                         applied = Filter()
                     }) { Text("Reset filters") }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = rankByMatch, onCheckedChange = { rankByMatch = it })
+                    Text("Rank by match score")
+                }
                 OutlinedTextField(location, { location = it }, label = { Text("Location") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -218,7 +230,7 @@ fun CampsiteSearchScreen(
 
         // Result cards
         if (errorMessage.isEmpty()) {
-            items(campsites) { campsite ->
+            items(ranked) { (campsite, score) ->
                 Card(
                     onClick = { onCampsiteClick(campsite) },
                     modifier = Modifier.fillMaxWidth()
@@ -272,6 +284,7 @@ fun CampsiteSearchScreen(
                                     campsite.tags.joinToString(", ").ifBlank { "None" }
                                 }"
                             )
+                            if (score != null) Text("Match: $score%", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
