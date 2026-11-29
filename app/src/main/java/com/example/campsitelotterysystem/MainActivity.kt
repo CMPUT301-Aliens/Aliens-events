@@ -79,7 +79,6 @@ class MainActivity : ComponentActivity() {
                 // Campsite isn't saveable, so this resets to search after a rotation.
                 var selectedCampsite by remember { mutableStateOf<Campsite?>(null) }
                 var winLottery by remember { mutableStateOf<com.example.campsitelotterysystem.model.Lottery?>(null) }
-                var finishedReservation by remember { mutableStateOf<com.example.campsitelotterysystem.model.Reservation?>(null) }
 
                 when (screen) {
                     AppScreen.WELCOME -> {
@@ -136,11 +135,26 @@ class MainActivity : ComponentActivity() {
 
                                 Row(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .statusBarsPadding()
-                                        .padding(top = 100.dp, end = 16.dp),
+                                        .align(Alignment.BottomEnd)
+                                        .navigationBarsPadding()
+                                        .padding(16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
+                                    // Temporary buttons for testing. Remove before the final PR.
+                                    ExtendedFloatingActionButton(
+                                        onClick = {
+                                            val intent = Intent(
+                                                this@MainActivity,
+                                                com.example.campsitelotterysystem.ui.MessageActivity::class.java
+                                            ).apply {
+                                                putExtra(com.example.campsitelotterysystem.ui.MessageActivity.EXTRA_RESERVATION_ID, "test-res-101")
+                                                putExtra(com.example.campsitelotterysystem.ui.MessageActivity.EXTRA_RECIPIENT_ID, "test-owner-999")
+                                                putExtra(com.example.campsitelotterysystem.ui.MessageActivity.EXTRA_HEADER_TITLE, "Pine Valley — Owner")
+                                            }
+                                            startActivity(intent)
+                                        }
+                                    ) { Text("Test Chat") }
+
                                     ExtendedFloatingActionButton(
                                         onClick = { startActivity(Intent(this@MainActivity, AdminDashboardActivity::class.java)) }
                                     ) { Text("Admin Dashboard") }
@@ -148,65 +162,6 @@ class MainActivity : ComponentActivity() {
                                     ExtendedFloatingActionButton(
                                         onClick = { startActivity(Intent(this@MainActivity, OwnerDashboardActivity::class.java)) }
                                     ) { Text("Owner") }
-
-                                    ExtendedFloatingActionButton(
-                                        onClick = {
-                                            val db = com.example.campsitelotterysystem.db.DBConnector.db
-                                            
-                                            val randomNum = (1000..9999).random()
-                                            val testLotteryId = "test-lottery-$randomNum"
-                                            val testCampsiteId = "test-campsite-$randomNum"
-
-                                            val now = java.util.Date()
-                                            val nextWeek = java.util.Date(now.time + 7L * 86400000L)
-                                            val yesterday = java.util.Date(now.time - 86400000L)
-                                            val availableDates = listOf(
-                                                java.util.Date(now.time + 86400000L * 4), 
-                                                java.util.Date(now.time + 86400000L * 5), 
-                                                java.util.Date(now.time + 86400000L * 6),
-                                                java.util.Date(now.time + 86400000L * 7)
-                                            )
-                                            
-                                            val campsite = com.example.campsitelotterysystem.model.Campsite(
-                                                id = testCampsiteId,
-                                                name = "Luxury Lakeside Cabin ($randomNum)",
-                                                location = "Banff National Park",
-                                                pricePerNight = 250.0,
-                                                maximumOccupancy = 8,
-                                                description = "A beautiful cabin by the lake, perfect for a relaxing getaway.",
-                                                availableDates = availableDates,
-                                                published = true
-                                            )
-                                            db.collection("campsites").document(testCampsiteId).set(campsite)
-
-                                            val lottery = com.example.campsitelotterysystem.model.Lottery(
-                                                id = testLotteryId,
-                                                campsiteIds = listOf(testCampsiteId),
-                                                registrationStartDate = yesterday,
-                                                registrationEndDate = yesterday,
-                                                bookingStartDate = now,
-                                                bookingEndDate = nextWeek,
-                                                numberOfWinners = 1,
-                                                waitlistCapacity = 5,
-                                                waitingList = listOf(deviceId),
-                                                winners = listOf(deviceId),
-                                                status = "drawn"
-                                            )
-                                            db.collection("lotteries").document(testLotteryId).set(lottery)
-                                                .addOnSuccessListener {
-                                                    Toast.makeText(this@MainActivity, "Test data added. Click waitlists (star icon) to view your win.", Toast.LENGTH_LONG).show()
-                                                }
-                                        }
-                                    ) { Text("Add Booking Test") }
-
-                                    ExtendedFloatingActionButton(
-                                        onClick = {
-                                            val db = com.example.campsitelotterysystem.db.DBConnector.db
-                                            db.collection("campsites").document("test-campsite-123").delete()
-                                            db.collection("lotteries").document("test-lottery-456").delete()
-                                            Toast.makeText(this@MainActivity, "Test data deleted.", Toast.LENGTH_SHORT).show()
-                                        }
-                                    ) { Text("Del Booking Test") }
                                 }
                             }
                         }else {
@@ -313,20 +268,8 @@ class MainActivity : ComponentActivity() {
                             com.example.campsitelotterysystem.ui.LotteryWinScreen(
                                 lottery = it,
                                 onBack = { winLottery = null; screen = AppScreen.SEARCH },
-                                onReserved = { res -> 
-                                    winLottery = null
-                                    finishedReservation = res
-                                },
+                                onReserved = { winLottery = null; screen = AppScreen.SEARCH }, // #53 will open the confirmation screen
                                 onDeclined = { winLottery = null; screen = AppScreen.SEARCH }
-                            )
-                        }
-                        finishedReservation?.let { res ->
-                            com.example.campsitelotterysystem.ui.ReservationConfirmationDialog(
-                                reservation = res,
-                                onDone = {
-                                    finishedReservation = null
-                                    screen = AppScreen.SEARCH
-                                }
                             )
                         }
                     }
