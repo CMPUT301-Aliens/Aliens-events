@@ -39,7 +39,7 @@ import com.example.campsitelotterysystem.db.FirestoreNotificationDB
 import com.example.campsitelotterysystem.db.getCurrentUserId
 
 /**
- * Purpose: The owner's Waitlist & Winner Management screen (#41, #35, #43).
+ * Purpose: The owner's Waitlist & Winner Management screen (#41, #35, #43, #34, #18).
  * Role: Opened from the lottery details with EXTRA_CAMPSITE_ID. Loads the campsite's
  * lottery, runs the draw if registration has ended, then shows the entrants and winners.
  * The owner can tick entrants and send them a notification.
@@ -67,7 +67,14 @@ class LotteryManagementActivity : ComponentActivity() {
         }
     }
 }
-
+/**
+ * Shows the owner's Waitlist & Winner Management screen (#41, #35, #43, #34).
+ * Loads the campsite's lottery, runs the draw if registration has ended, and lists the
+ * entrants and winners. The owner can tick entrants and send them a notification.
+ *
+ * @param campsiteId the campsite whose lottery to show, or null if none was given
+ * @param modifier layout changes from the screen that shows this one
+ */
 @Composable
 fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier) {
     val lotteryController = remember { LotteryController(FirestoreLotteryDB(), FirestoreUserDB()) }
@@ -143,7 +150,16 @@ fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier) 
         }
 
         lottery?.let { current ->
-            Text("Total entrants: ${current.waitingList.size}")
+            // #34: show the count out of the capacity, if the owner set one.
+            val capacity = current.waitlistCapacity
+            if (capacity == null) {
+                Text("Total entrants: ${current.waitingList.size} (no limit)")
+            } else {
+                Text("Total entrants: ${current.waitingList.size} / $capacity")
+            }
+            if (current.isWaitlistFull()) {
+                Text("The waitlist is full, so no one else can join.")
+            }
             Text("Winners to draw: ${current.numberOfWinners}")
 
             if (current.status == "drawn") {
@@ -162,6 +178,11 @@ fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier) 
                 }
             } else {
                 Text("The draw runs automatically after registration ends on ${formatDateTime(current.registrationEndDate)}.")
+            }
+            // #18: show the owner when winners can confirm their reservations.
+            Text("Booking period: ${formatDateTime(current.bookingStartDate)} to ${formatDateTime(current.bookingEndDate)}")
+            if (current.isBookingOpen(Date())) {
+                Text("Winners can confirm their reservations now.")
             }
 
             Text(

@@ -1,6 +1,7 @@
 package com.example.campsitelotterysystem.controller
 
 import com.example.campsitelotterysystem.db.*
+import com.example.campsitelotterysystem.model.Lottery
 import com.example.campsitelotterysystem.model.User
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,9 +50,13 @@ class UserControllerTest {
     private val dummyLotteryDB = object : LotteryDB {
         override fun addLottery(lottery: com.example.campsitelotterysystem.model.Lottery, onSuccess: (String) -> Unit, onFailure: (Exception) -> Unit) {}
         override fun updateLottery(lottery: com.example.campsitelotterysystem.model.Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {}
+        override fun updateLotteryDetails(lottery: com.example.campsitelotterysystem.model.Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {}
         override fun removeAllLotteriesByOwner(ownerId: String, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {}
         override fun getLotteriesWithUserInWaitlist(userId: String, onSuccess: (List<com.example.campsitelotterysystem.model.Lottery>) -> Unit, onFailure: (Exception) -> Unit) {}
         override fun getLotteryForCampsite(campsiteId: String, onSuccess: (com.example.campsitelotterysystem.model.Lottery?) -> Unit, onFailure: (Exception) -> Unit) {}
+        override fun addUserToLottery(userId: String, lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {}
+        override fun removeUserFromLottery(userId: String, lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {}
+        override fun getLotteryById(lotteryId: String, onSuccess: (Lottery?) -> Unit, onFailure: (Exception) -> Unit) {}
     }
 
     @Test

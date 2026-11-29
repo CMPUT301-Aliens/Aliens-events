@@ -7,10 +7,14 @@ import com.example.campsitelotterysystem.model.User
 import kotlin.random.Random
 import java.util.Date
 import com.example.campsitelotterysystem.model.Notification
+import com.example.campsitelotterysystem.model.Campsite
 /**
- * Purpose: Checks, saves, and finds lotteries, gets the entrants on a waitlist, draws the winners (#35), and checks and builds waitlist notifications (#43).
+ * Purpose: Checks, saves, and finds lotteries, gets the entrants on a waitlist, draws the winners (#35),
+ * checks and builds waitlist notifications (#43), finds which campsites are already in a lottery (#16),
+ * saves owners' edits (#33), checks the waitlist capacity (#34), and checks when winners can book (#18).
  * Role: Sits between the lottery screens and LotteryDB and UserDB. Invalid lotteries are never saved.
- * Outstanding issues: removeCampsiteFromLotteries is not built yet. There is no server, so the draw runs when a screen calls drawIfReady after registration ends.
+ * Outstanding issues: There is no server, so the draw runs when a screen calls drawIfReady after registration ends.
+ * Nothing sets a lottery to "closed" yet, so after the draw its campsites can't be put in a new lottery.
  */
 class LotteryController(private val lotteryDB: LotteryDB, private val userDB: UserDB)  {
     /** Returns a list of problems with the lottery, or an empty list if it is valid. */
@@ -34,6 +38,10 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
         if (!lottery.bookingEndDate.after(lottery.bookingStartDate)) {
 
             errors.add("Booking end must be after booking start.")
+        }
+        val capacity = lottery.waitlistCapacity
+        if (capacity != null && capacity <= 0) {
+            errors.add("Waitlist capacity must be greater than zero.")
         }
 
 
@@ -78,6 +86,49 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
         lotteryDB.updateLottery(lottery, onSuccess, onFailure)
 
 
+    }
+
+    /**
+     * Saves an owner's changes to a lottery that already exists (#33).
+     * Only the campsites, dates, number of winners, and waitlist capacity (#34) change. The ID, owner, waiting list,
+     * and winners stay the same. Edits are only allowed until registration ends, and the new
+     * registration end can't be in the past.
+     * Sends the saved lottery to onSuccess, or the problems to onInvalid.
+     */
+    fun editLotteryListing(
+        saved: Lottery,
+        changes: Lottery,
+        now: Date,
+        onSuccess: (Lottery) -> Unit,
+        onInvalid: (List<String>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (!saved.canBeEdited(now)) {
+            onInvalid(listOf("This lottery can't be changed after registration ends."))
+            return
+        }
+        val updated = saved.copy(
+            campsiteIds = changes.campsiteIds,
+            registrationStartDate = changes.registrationStartDate,
+            registrationEndDate = changes.registrationEndDate,
+            bookingStartDate = changes.bookingStartDate,
+            bookingEndDate = changes.bookingEndDate,
+            numberOfWinners = changes.numberOfWinners,
+            waitlistCapacity = changes.waitlistCapacity
+        )
+        val errors = validateLottery(updated).toMutableList()
+        if (updated.registrationEndDate.before(now)) {
+            errors.add("Registration end can't be in the past.")
+        }
+        val capacity = updated.waitlistCapacity
+        if (capacity != null && capacity > 0 && capacity < saved.waitingList.size) {
+            errors.add("Waitlist capacity can't be less than the number of people already on the waitlist (${saved.waitingList.size}).")
+        }
+        if (errors.isNotEmpty()) {
+            onInvalid(errors)
+            return
+        }
+        lotteryDB.updateLotteryDetails(updated, onSuccess = { onSuccess(updated) }, onFailure = onFailure)
     }
     /** Finds the campsite's current lottery, or null if it has none. */
     fun getLotteryForCampsite(campsiteId: String, onSuccess: (Lottery?) -> Unit, onFailure: (Exception) -> Unit)
@@ -179,6 +230,75 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
         )
     }
 
+    /*returns array of lotteries with user in waitlist*/
+    fun getLotteriesWithUserInWaitlist(
+        userId: String,
+        onSuccess: (List<Lottery>) -> Unit,
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        lotteryDB.getLotteriesWithUserInWaitlist(userId, onSuccess, onFailure)
+    }
+
+    /**
+     * Finds which of the given campsites are already in an active lottery (#16).
+     * Sends back their IDs, so the form can stop the owner from adding them to a second lottery.
+     */
+    fun findCampsitesInALottery(
+        campsiteIds: List<String>,
+        onSuccess: (Set<String>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (campsiteIds.isEmpty()) {
+            onSuccess(emptySet())
+            return
+        }
+        val taken = mutableSetOf<String>()
+        var checked = 0
+        var failed = false
+        campsiteIds.forEach { id ->
+            lotteryDB.getLotteryForCampsite(
+                id,
+                onSuccess = { lottery ->
+                    if (lottery != null) taken.add(id)
+                    checked++
+                    if (checked == campsiteIds.size && !failed) onSuccess(taken)
+                },
+                onFailure = { error ->
+                    if (!failed) {
+                        failed = true
+                        onFailure(error)
+                    }
+                }
+            )
+        }
+    }
+
+    /**
+     * Turns a lottery's campsite IDs into campsite names for the screen (#16).
+     * Shows the ID instead if a campsite's name isn't known.
+     */
+    fun campsiteNames(campsiteIds: List<String>, campsites: List<Campsite>): List<String> {
+        return campsiteIds.map { id -> campsites.firstOrNull { it.id == id }?.name ?: id }
+    }
+
+    /**
+     * Checks whether an entrant can confirm a reservation from this lottery right now (#18).
+     * Only winners can book, and only while the booking period is open.
+     * Returns a list of problems, or an empty list if they can book.
+     */
+    fun validateBookingConfirmation(lottery: Lottery, entrantId: String, now: Date): List<String> {
+        if (entrantId !in lottery.winners) {
+            return listOf("Only lottery winners can confirm a reservation.")
+        }
+        if (now.before(lottery.bookingStartDate)) {
+            return listOf("The booking period hasn't started yet.")
+        }
+        if (!lottery.isBookingOpen(now)) {
+            return listOf("The booking period has ended.")
+        }
+        return emptyList()
+    }
+
 
 
     fun removeUserFromWaitlists(userId: String, onSuccess: () -> Unit = {}, onFailure: (Exception) -> Unit = {}) {
@@ -204,7 +324,70 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
             onFailure(it)
         })
     }
+    /**
+     * US 01.01.06: Adds an entrant's deviceID to a lottery's waiting list if open and not full
+     */
+    fun joinWaitingList(
+        userId: String,
+        lottery: Lottery,
+        now: Date = Date(),
+        onSuccess: () -> Unit,
+        onInvalid: (String) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (userId.isBlank()) {
+            onInvalid("Unable to identify user.")
+            return
+        }
+        if (!lottery.isRegistrationOpen(now)) {
+            onInvalid("Registration for this lottery is not currently open.")
+            return
+        }
+        if (lottery.waitingList.contains(userId)) {
+            onInvalid("You are already on the waiting list for this lottery.")
+            return
+        }
+        val capacity = lottery.waitlistCapacity
+        if (capacity != null && lottery.waitingList.size >= capacity) {
+            onInvalid("This lottery's waiting list is full.")
+            return
+        }
 
+        lotteryDB.addUserToLottery(userId = userId,
+            lottery = lottery,
+            onSuccess = { onSuccess() },
+            onFailure = onFailure)
+
+    }
+
+    /**
+     * Allows an entrant to leave a lottery's waiting list from details screen
+     */
+    fun leaveWaitingList(
+        userId: String,
+        lottery: Lottery,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+
+        lotteryDB.removeUserFromLottery(
+            userId = userId,
+            lottery = lottery,
+            onSuccess = { onSuccess() },
+            onFailure = onFailure
+        )
+    }
+
+    /**
+     *Allows access to lottery object from its id
+     */
+    fun getLotteryById(
+        lotteryId: String,
+        onSuccess: (Lottery?) -> Unit,
+        onFailure: (Exception) -> Unit
+    ){
+        lotteryDB.getLotteryById(lotteryId, onSuccess, onFailure)
+    }
 
 
 }

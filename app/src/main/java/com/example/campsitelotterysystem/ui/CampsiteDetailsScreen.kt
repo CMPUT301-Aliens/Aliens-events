@@ -18,7 +18,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.example.campsitelotterysystem.db.LotteryDB
 import com.example.campsitelotterysystem.model.Campsite
+import com.example.campsitelotterysystem.model.User
 import com.example.campsitelotterysystem.model.Review
 import com.example.campsitelotterysystem.db.DBConnector
 import androidx.compose.material.icons.filled.Person
@@ -28,11 +30,10 @@ import androidx.compose.foundation.background
 import kotlinx.coroutines.launch
 
 /**
- * Purpose : Displays campsite details, reviews, and links to screen where lotteries are entered.
- * Role : Opened from MainActivity.kt with non-null campsite and opens CampsiteDetailsScreen2.kt by hiding content when variable is set to true
- * Outstanding issues : None, to my knowledge
+ * Purpose: Displays the details of a specific campsite, including images, information, and a list of reviews.
+ * Allows users to submit a new rating, and allows administrators to remove existing reviews.
+ * Also displays links to screen where lotteries are entered (CampsiteDetailsScreen2.kt) by hiding content when variable is set to true.
  */
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CampsiteDetailsScreen(
@@ -66,7 +67,6 @@ fun CampsiteDetailsScreen(
     BackHandler {
         onBack()
     }
-    
     var nextPage by remember { mutableStateOf<Boolean>(false) }
 
     if (!nextPage) {
@@ -235,33 +235,34 @@ fun CampsiteDetailsScreen(
             }
 
             if (showRateDialog) {
-            RateCampsiteDialog(
-                onDismiss = { showRateDialog = false },
-                onSubmit = { rating, reviewText ->
-                    if (rating == 0) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Error: Please select a star rating.")
-                        }
-                    } else {
-                        onRateCampsite(rating, reviewText,
-                            {
-                                showRateDialog = false
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Rating saved successfully!")
-                                }
-                            },
-                            { errorMsg ->
-                                showRateDialog = false
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Error: $errorMsg")
-                                }
+                RateCampsiteDialog(
+                    onDismiss = { showRateDialog = false },
+                    onSubmit = { rating: Int, reviewText: String ->
+                        if (rating == 0) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Error: Please select a star rating.")
                             }
-                        )
+                        } else {
+                            onRateCampsite(
+                                rating, reviewText,
+                                {
+                                    showRateDialog = false
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Rating saved successfully!")
+                                    }
+                                },
+                                { errorMsg ->
+                                    showRateDialog = false
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Error: $errorMsg")
+                                    }
+                                }
+                            )
+                        }
                     }
-                }
-            )
+                )
+            }
         }
-
         if (reviewToDelete != null) {
             AlertDialog(
                 onDismissRequest = { reviewToDelete = null },
@@ -293,7 +294,6 @@ fun CampsiteDetailsScreen(
                 }
             )
         }
-    }
     } else {
         CampsiteDetailsScreen2(
             userId = userId,
@@ -355,7 +355,7 @@ fun RateCampsiteDialog(
                         }
                     }
                 }
-                
+
                 if (showError) {
                     Text(
                         text = "Error: Please select a star rating.",
@@ -429,9 +429,8 @@ fun ReviewItem(review: Review, isAdmin: Boolean, onDeleteClick: () -> Unit) {
                         )
                     }
                 }
-                
+
                 Spacer(modifier = Modifier.width(12.dp))
-                
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = review.reviewerName.ifBlank { "Anonymous" },
