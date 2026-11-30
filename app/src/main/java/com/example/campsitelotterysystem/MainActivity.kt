@@ -44,7 +44,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 
-/** Which screen is showing. Waitlists are not built yet. */
+/** Which screen is showing. */
 private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN, BOOKINGS }
 class MainActivity : ComponentActivity() {
 
