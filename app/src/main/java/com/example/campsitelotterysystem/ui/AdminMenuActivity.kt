@@ -24,6 +24,11 @@ import com.example.campsitelotterysystem.MainActivity
 import com.example.campsitelotterysystem.db.getCurrentUserId
 import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
 
+/**
+ * Purpose : Activity for the Admin Navigation & Role Switching Menu.
+ * Role : Provides quick access to Admin tools (Dashboard, Media Moderation, Logs) and allows switching between Admin, Owner, and Entrant screens.
+ * Outstanding issues : none
+ */
 class AdminMenuActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -195,6 +200,9 @@ fun AdminMenuScreen(
     }
 }
 
+/**
+ * list for Admin tools (Dashboard, Media Moderation, Audit & Logs).
+ */
 @Composable
 fun MenuListItem(text: String, isSelected: Boolean, onClick: () -> Unit) {
     val backgroundColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.8f) else Color.Transparent
@@ -225,6 +233,9 @@ fun MenuListItem(text: String, isSelected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * list for switching user roles (Admin, Campsite Owner, Entrant).
+ */
 @Composable
 fun RoleListItem(text: String, isSelected: Boolean, onClick: () -> Unit) {
     Row(
