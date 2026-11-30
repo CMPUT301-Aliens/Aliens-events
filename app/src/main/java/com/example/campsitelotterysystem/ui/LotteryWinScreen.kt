@@ -152,13 +152,10 @@ fun LotteryWinScreen(
         ) { Text("Confirm & Reserve Dates") }
 
         // #52: decline
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { showDecline = true },
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-        ) { Text("Decline Reservation") }
-        Text("If you decline the reservation, your spot will be given to the next entrant.",
-            style = MaterialTheme.typography.bodySmall)
+        if (!bookingOpen) {
+            Text("Booking is not open right now.", color = MaterialTheme.colorScheme.error)
+        }
+        Text("Confirm & Reserve Dates")
     }
 
     if (showDecline) {
