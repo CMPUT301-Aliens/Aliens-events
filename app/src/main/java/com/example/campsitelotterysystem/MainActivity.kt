@@ -156,8 +156,9 @@ class MainActivity : ComponentActivity() {
                                 controller = campsiteController,
                                 onCampsiteClick = { selectedCampsite = it },
                                 onOpenProfile = { goTo(AppScreen.PROFILE) },
-                                onOpenWaitlists = { openWaitlists() },
+                                onOpenWaitlists = {  goTo(AppScreen.WAITLISTS) },
                                 onOpenBookings = { goTo(AppScreen.BOOKINGS) },
+                                onOpenNotifications = {goTo(AppScreen.NOTIFICATIONS)},
                                 onScanQr = { startQrScan(campsiteController) { found -> selectedCampsite = found } }
                             )
                         } else {
@@ -213,7 +214,7 @@ class MainActivity : ComponentActivity() {
                         MyBookingsScreen(
                             userId = deviceId,
                             onOpenSearch = { goTo(AppScreen.SEARCH) },
-                            onOpenWaitlists = { openWaitlists() },
+                            onOpenWaitlists = { goTo(AppScreen.WAITLISTS) },
                             onOpenProfile = { goTo(AppScreen.PROFILE) },
                             // Leave a Rating / Book Again open the campsite's details.
                             onOpenCampsite = { found ->
