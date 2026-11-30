@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.magnifier
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,6 +38,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.campsitelotterysystem.controller.LotteryController
 import com.example.campsitelotterysystem.controller.NotificationController
 import com.example.campsitelotterysystem.db.FirestoreLotteryDB
@@ -85,21 +87,24 @@ fun NotificationRow(notification : Notification,
             .padding(horizontal = 12.dp, vertical = 6.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row {
-            Text(header)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(notification.timestamp.toString())
-                Text(notification.senderId)
-                Text(notification.messageContent)
+        Column(modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row {Text(header, fontSize = 15.sp)}
+
+                Row{Text(notification.timestamp.toString(), fontSize = 12.sp)}
+
+                Row{Text("\nFrom: " + notification.senderId)}
+                Row{Text("\n" + notification.messageContent)}
             }
 
-            if (notification.type == "won") {
-                Button(onClick = { bookLottery(notification.lotteryId) }) {Text("Book")}
+//            if (notification.type == "won") {
+//                Button(onClick = { bookLottery(notification.lotteryId) }) {Text("Book")}
             }
         }
 
-    }
-}
+
+
 
 
 @Composable
