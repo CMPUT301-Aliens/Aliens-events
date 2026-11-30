@@ -39,9 +39,10 @@ import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.example.campsitelotterysystem.ui.ViewIncomingNotifications
 
 /** Which entrant screen is showing. Owners and admins get their own activities. */
-private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN, BOOKINGS }
+private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN, WAITLISTS, NOTIFICATIONS, BOOKINGS }
 
 /**
  * Purpose : App entry point. Shows the Welcome screen, then the entrant screens
@@ -221,6 +222,23 @@ class MainActivity : ComponentActivity() {
                                 screen = AppScreen.SEARCH
                                 selectedCampsite = found
                             }
+                        )
+                    }
+
+                    AppScreen.NOTIFICATIONS -> {
+                        BackHandler { goTo(AppScreen.SEARCH) }
+                        ViewIncomingNotifications(
+                            userId = deviceId,
+                            onBack = { goTo(AppScreen.SEARCH) }
+                        )
+                    }
+
+                    AppScreen.WAITLISTS -> {
+                        BackHandler { goTo(AppScreen.SEARCH) }
+                        com.example.campsitelotterysystem.ui.ActiveWaitListActivity(
+                            userId = deviceId,
+                            onOpenSearch = { goTo(AppScreen.SEARCH) },
+                            onOpenProfile = { goTo(AppScreen.PROFILE) }
                         )
                     }
                 }
