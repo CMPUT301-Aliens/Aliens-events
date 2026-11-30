@@ -7,15 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Date
 
-/**
- * Purpose: Unit tests for the Campsite model.
- * Role: Verifies campsite information, default values, and copy behaviour.
- */
-<<<<<<< Updated upstream
-=======
 
-
->>>>>>> Stashed changes
 class CampsiteTest {
 
     @Test
