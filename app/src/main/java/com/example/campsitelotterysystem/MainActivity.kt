@@ -39,6 +39,7 @@ import com.example.campsitelotterysystem.ui.OwnerDashboardActivity
 import com.example.campsitelotterysystem.ui.ProfileScreen
 import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
 import com.example.campsitelotterysystem.ui.PolicyScreen
+import com.example.campsitelotterysystem.ui.ViewIncomingNotifications
 import com.example.campsitelotterysystem.ui.WelcomeScreen
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
