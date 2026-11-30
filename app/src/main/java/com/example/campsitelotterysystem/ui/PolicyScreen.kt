@@ -15,8 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
- * Purpose : Placeholder screen for App Policy & Guidelines (US 01.11.01).
- * Role : Opened from WelcomeScreen; returns via onBack(). Can be replaced by Mudit's full PolicyScreen.
+ * Purpose : screen for App Policy & Guidelines (US 01.11.01)
+ * Role : Opened from WelcomeScreen, returns via onBack()
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
