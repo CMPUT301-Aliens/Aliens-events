@@ -74,6 +74,7 @@ fun CampsiteDetailsScreen2(
     var isLoading by remember { mutableStateOf(true) }
     var bannerText by remember { mutableStateOf("") }
     var isBannerGreen by remember { mutableStateOf(true) }
+    var confirmationPopUp by remember {mutableStateOf(false)}
 
     fun updateBanner(text: String, bannerIsGreen: Boolean) {
         bannerText = text
@@ -195,22 +196,25 @@ fun CampsiteDetailsScreen2(
                         }
 
                         // LEAVE BUTTON
+                        val uponConfirmLeave = {
+
+
+                            lotteryController.leaveWaitingList(
+                                userId,
+                                current,
+                                onSuccess = {
+                                    updateBanner(text = "Successfully unenrolled!", bannerIsGreen = true)
+                                    isEnrolled = false
+                                },
+                                onFailure = {
+                                    buttonError = true
+                                    updateBanner("Unenrolment failed.", false)
+                                }
+                            )
+                            refreshLottery(current.id)
+                        }
                         if (!buttonError && isEnrolled) {
-                            DangerOutlineButton("Leave Waiting List", {
-                                lotteryController.leaveWaitingList(
-                                    userId,
-                                    current,
-                                    onSuccess = {
-                                        updateBanner(text = "Successfully unenrolled!", bannerIsGreen = true)
-                                        isEnrolled = false
-                                    },
-                                    onFailure = {
-                                        buttonError = true
-                                        updateBanner("Unenrolment failed.", false)
-                                    }
-                                )
-                                refreshLottery(current.id)
-                            }, Modifier.fillMaxWidth())
+                            DangerOutlineButton("Leave Waiting List", {confirmationPopUp = true} , Modifier.fillMaxWidth())
                         }
 
                         if (buttonError) {
@@ -218,6 +222,18 @@ fun CampsiteDetailsScreen2(
                                 "Sorry, an error occurred regarding your registration status. Please return to the prior page and try again.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        if (confirmationPopUp) {
+                            ConfirmDangerDialog(
+                                title = "Exit waitlist?",
+                                text = "Are you sure you want to exit this waiting list?",
+                                confirmLabel = "Leave waitlist",
+                                onDismiss = { confirmationPopUp = false },
+                                onConfirm = {
+                                    confirmationPopUp = false
+                                    uponConfirmLeave()
+                                }
                             )
                         }
                     }
