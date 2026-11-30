@@ -3,8 +3,11 @@ package com.example.campsitelotterysystem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.example.campsitelotterysystem.model.Reservation
 import com.example.campsitelotterysystem.ui.ReservationConfirmationDialog
 import org.junit.Assert.assertTrue
@@ -18,6 +21,8 @@ import java.util.Locale
  * Purpose : UI tests for ReservationConfirmationDialog (US 01.05.01).
  * Role : Verifies that Booking ID, campsite name and location, check-in/check-out dates, cost, and the "Done" button display and dismiss properly.
  * Outstanding issues : none
+ * Updated for the restyled full-screen confirmation (Booking Details card, "Download Confirmation (CSV)"),
+ * with help from AI - Claude - 2026-11-30.
  */
 
 class ReservationConfirmationDialogTest {
@@ -51,23 +56,30 @@ class ReservationConfirmationDialogTest {
             }
         }
 
+        // Header
         composeRule.onNodeWithText("Reservation Confirmed!").assertIsDisplayed()
-        composeRule.onNodeWithText("Booking ID: BOOK-98765").assertIsDisplayed()
-        composeRule.onNodeWithText("Campsite: Jasper Lakeview").assertIsDisplayed()
-        composeRule.onNodeWithText("Location: Jasper, AB").assertIsDisplayed()
-        composeRule.onNodeWithText("Check-in Date: ${fmt.format(checkIn)}").assertIsDisplayed()
-        composeRule.onNodeWithText("Check-out Date: ${fmt.format(checkOut)}").assertIsDisplayed()
-        composeRule.onNodeWithText("Total Cost: $120.00").assertIsDisplayed()
+        composeRule.onNodeWithText("Booking Reference ID: BOOK-98765").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Done").performClick()
-        assertTrue(doneClicked)
+        // Booking Details card: each row is a label and a value
+        composeRule.onNodeWithText("Jasper Lakeview").performScrollTo().assertIsDisplayed()
+        // The location shows in the card and again on the map preview
+        composeRule.onAllNodesWithText("Jasper, AB").onFirst().performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Check-in").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(fmt.format(checkIn)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Check-out").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(fmt.format(checkOut)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Total cost").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("$120.00").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithText("Done").performScrollTo().performClick()
+        composeRule.runOnIdle { assertTrue(doneClicked) }
     }
 
     @Test
     fun confirmationDialogDisplaysExportCsvButtonAndClicks() {
         val checkIn = Date(1_780_000_000_000L)
         val checkOut = Date(1_780_172_800_000L)
-        
+
         val reservation = Reservation(
             id = "BOOK-CSV-123",
             entrantId = "user-1",
@@ -87,12 +99,12 @@ class ReservationConfirmationDialogTest {
             }
         }
 
-        // Verify the CSV Export button is displayed
-        composeRule.onNodeWithText("Export as CSV").assertIsDisplayed()
-        
+        // Verify the CSV download button is displayed
+        composeRule.onNodeWithText("Download Confirmation (CSV)").performScrollTo().assertIsDisplayed()
+
         // Perform click to ensure no crashes occur during file generation logic
-        composeRule.onNodeWithText("Export as CSV").performClick()
-        
+        composeRule.onNodeWithText("Download Confirmation (CSV)").performClick()
+
         // Wait for idle to allow coroutines (like Snackbar) to process
         composeRule.waitForIdle()
     }
