@@ -42,9 +42,6 @@ import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
 import com.example.campsitelotterysystem.ui.PolicyScreen
 import com.example.campsitelotterysystem.ui.WelcomeScreen
 import android.widget.Toast
-import com.example.campsitelotterysystem.model.Reservation
-import com.example.campsitelotterysystem.ui.ReservationConfirmationDialog
-import java.util.Collections.list
 
 /** Which screen is showing. Waitlists and Bookings are not built yet. */
 private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN }
@@ -285,7 +282,6 @@ class MainActivity : ComponentActivity() {
                                 onDone = {
                                     finishedReservation = null
                                     screen = AppScreen.SEARCH
-                                    winLottery = null
                                 }
                             )
                         }
