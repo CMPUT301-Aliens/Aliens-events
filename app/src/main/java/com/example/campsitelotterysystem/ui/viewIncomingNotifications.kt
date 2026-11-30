@@ -36,14 +36,23 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.campsitelotterysystem.controller.LotteryController
 import com.example.campsitelotterysystem.controller.NotificationController
+import com.example.campsitelotterysystem.db.FirestoreLotteryDB
 import com.example.campsitelotterysystem.db.FirestoreNotificationDB
+import com.example.campsitelotterysystem.db.FirestoreUserDB
+import com.example.campsitelotterysystem.model.Lottery
 import com.example.campsitelotterysystem.model.Notification
 import com.example.campsitelotterysystem.model.User
 import java.util.Date
-
+/**
+ * Purpose: Displays all notifications user has, and allows them to book corresponding lottery if they're the winner.
+ * Role: Allow user to view notifications they recieve
+ * Outstanding Issues:
+ */
 @Composable
 fun NotificationRow(notification : Notification,
+                    bookLottery : (String) -> (Unit),
                     modifier : Modifier = Modifier,
                     ) {
     var header by remember { mutableStateOf("Default Header") }
@@ -76,8 +85,8 @@ fun NotificationRow(notification : Notification,
                 Text(notification.messageContent)
             }
 
-            if (notification.type = "won") {
-                Button(onClick =)
+            if (notification.type == "won") {
+                Button(onClick = { bookLottery(notification.lotteryId) }) {Text("Book")}
             }
         }
 
@@ -88,22 +97,40 @@ fun NotificationRow(notification : Notification,
 @Composable
 fun ViewIncomingNotifications(userId : String) {
 
+    var bookingError by remember { mutableStateOf("   ") }
+    //normally i'd implement a more exhaustive error system
+    //but luckily theres like 2 places a read can fail
+    //and time constraints
+    Text(bookingError)
+
 
 
     Text("View Incoming Notifications")
-    val controller by remember {mutableStateOf<NotificationController>( NotificationController(FirestoreNotificationDB()))}
-    var incomingNotifications = remember {mutableStateListOf<Notification>()}
-    var failureReadingNotifications by remember {mutableStateOf(false)}
-    var loading by remember {mutableStateOf(true)}
-    val bookLottery : () -> = {lottery -> }
+    val controller by remember {
+        mutableStateOf<NotificationController>(
+            NotificationController(
+                FirestoreNotificationDB()
+            )
+        )
+    }
 
-    LaunchedEffect(Unit) {
+    var incomingNotifications = remember { mutableStateListOf<Notification>() }
+    var failureReadingNotifications by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var bookingLottery by remember { mutableStateOf<Lottery?>(null) }
+    val lotteryController = remember { LotteryController(FirestoreLotteryDB(), FirestoreUserDB()) }
+
+
+
+    LaunchedEffect(loading) {
         //i create a User object with the id of the current user as i do not think i have access to the user themself
         //the function being called literally just extracts the id from the user object anyways so it doesnt matter
         //except doing it the better way would involve rewriting said function
-        controller.getIncomingNotifications(recipient = User(deviceId = userId),
-            onSuccess = {notifications -> incomingNotifications =
-                notifications as SnapshotStateList<Notification>
+        controller.getIncomingNotifications(
+            recipient = User(deviceId = userId),
+            onSuccess = { notifications ->
+                incomingNotifications =
+                    notifications as SnapshotStateList<Notification>
             },
             onFailure = {
                 failureReadingNotifications = true
@@ -112,30 +139,52 @@ fun ViewIncomingNotifications(userId : String) {
 
     }
 
-    if (failureReadingNotifications and !loading) {
-        Text("Sorry, we couldn't load your notifications")
-    }
+    if (bookingLottery == null) {
+
+        if (failureReadingNotifications and !loading) {
+            Text("Sorry, we couldn't load your notifications")
+        }
 
 
 
 
 
-    if (!failureReadingNotifications) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        if (!failureReadingNotifications) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
 
-    ) {
-        items(incomingNotifications, key = { it.id }) { item ->
-            NotificationRow(
-                notification = item,
-                )
+            ) {
+                items(incomingNotifications, key = { it.id }) { item ->
+                    NotificationRow(
+                        notification = item,
+                        bookLottery = {
+                            lotteryController.getLotteryById(
+                                it,
+                                onSuccess = { lottery ->
+                                    bookingLottery = lottery; bookingError = "   "
+                                },
+                                onFailure = {
+                                    bookingError =
+                                        "Sorry, we couldn't load the lottery corresponding to this notification. Please try again."
+                                })
+                        }
+                    )
 
 
+                }
+            }
         }
     }
-}
+    else {
+        LotteryWinScreen(
+            lottery = bookingLottery!!,
+            onBack = {bookingLottery = null},
+            onReserved = {bookingLottery = null; loading = true},
+            onDeclined = {bookingLottery = null; loading = true})
+
+    }
 }
 
 

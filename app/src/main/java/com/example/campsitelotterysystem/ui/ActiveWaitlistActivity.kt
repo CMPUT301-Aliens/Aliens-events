@@ -260,7 +260,7 @@ fun ActiveWaitListActivity(
     var waitlists by remember { mutableStateOf<List<Lottery>>(emptyList())}
     var isLoading by remember { mutableStateOf(true) }
 
-    LaunchedEffect(userId) {
+    LaunchedEffect(userId, isLoading) {
         lotteryController.getLotteriesWithUserInWaitlist(
             userId,
             onSuccess = { lotteries ->
@@ -338,8 +338,8 @@ fun ActiveWaitListActivity(
         LotteryWinScreen(
         lottery = bookingScreen!!,
         onBack = {bookingScreen = null},
-        onReserved = {},
-        onDeclined = {})
+        onReserved = {bookingScreen = null; isLoading = true},
+        onDeclined = {bookingScreen = null; isLoading = true})
 
     }
 
