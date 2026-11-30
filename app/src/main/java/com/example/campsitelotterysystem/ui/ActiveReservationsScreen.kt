@@ -1,3 +1,4 @@
+
 package com.example.campsitelotterysystem.ui
 
 import androidx.compose.foundation.layout.*
@@ -35,6 +36,19 @@ fun ActiveReservationsScreen(
 
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // US 01.07.01 - Cancellation state
+    var reservationToCancel by remember {
+        mutableStateOf<Reservation?>(null)
+    }
+
+    var isCancelling by remember {
+        mutableStateOf(false)
+    }
+
+    var cancellationError by remember {
+        mutableStateOf<String?>(null)
+    }
 
     fun loadReservations() {
         isLoading = true
@@ -194,19 +208,126 @@ fun ActiveReservationsScreen(
                     ) { reservation ->
                         ReservationCard(
                             reservation = reservation,
-                            isPast = showingPast
+                            isPast = showingPast,
+                            onCancel = {
+                                reservationToCancel = reservation
+                                cancellationError = null
+                            }
                         )
                     }
                 }
             }
         }
     }
+
+    // US 01.07.01 - Cancellation confirmation dialog
+    reservationToCancel?.let { reservation ->
+
+        AlertDialog(
+            onDismissRequest = {
+                if (!isCancelling) {
+                    reservationToCancel = null
+                    cancellationError = null
+                }
+            },
+
+            title = {
+                Text("Cancel Reservation?")
+            },
+
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Are you sure you want to cancel your reservation at ${
+                            reservation.campsiteName.ifBlank {
+                                "this campsite"
+                            }
+                        }?"
+                    )
+
+                    Text(
+                        "This will mark your reservation as cancelled. " +
+                                "It will not automatically issue a refund."
+                    )
+
+                    cancellationError?.let { message ->
+                        Text(
+                            message,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+
+            confirmButton = {
+                Button(
+                    enabled = !isCancelling,
+                    onClick = {
+                        isCancelling = true
+                        cancellationError = null
+
+                        controller.cancelReservation(
+                            reservation = reservation,
+                            entrantId = userId,
+
+                            onSuccess = {
+                                isCancelling = false
+                                reservationToCancel = null
+                                cancellationError = null
+
+                                // Refresh the reservation list.
+                                loadReservations()
+                            },
+
+                            onInvalid = { message ->
+                                isCancelling = false
+                                cancellationError = message
+                            },
+
+                            onFailure = { error ->
+                                isCancelling = false
+                                cancellationError =
+                                    error.message ?: "Cancellation failed."
+                            }
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    if (isCancelling) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = MaterialTheme.colorScheme.onError
+                        )
+                    } else {
+                        Text("Confirm Cancellation")
+                    }
+                }
+            },
+
+            dismissButton = {
+                TextButton(
+                    enabled = !isCancelling,
+                    onClick = {
+                        reservationToCancel = null
+                        cancellationError = null
+                    }
+                ) {
+                    Text("Keep Reservation")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun ReservationCard(
     reservation: Reservation,
-    isPast: Boolean
+    isPast: Boolean,
+    onCancel: () -> Unit
 ) {
     val dateFormat = remember {
         SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
@@ -252,6 +373,19 @@ private fun ReservationCard(
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelLarge
             )
+
+            // Only active reservations can be cancelled.
+            if (!isPast && reservation.status == "active") {
+                OutlinedButton(
+                    onClick = onCancel,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Cancel Reservation")
+                }
+            }
         }
     }
 }
