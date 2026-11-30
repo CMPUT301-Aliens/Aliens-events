@@ -7,8 +7,9 @@ import androidx.activity.enableEdgeToEdge
 import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
 
 /**
- * Purpose: Activity hosting the Image Gallery UI
- * Role: activity that sets the view to the gallery
+ * Purpose: Activity hosting the Image Gallery UI on its own.
+ * Role: The admin menu now shows the gallery directly; this activity is kept for anything
+ *       that still opens it, and shows a back button instead of the menu.
  * Outstanding Issues: None
  */
 class ImageGalleryActivity : ComponentActivity() {
@@ -17,7 +18,7 @@ class ImageGalleryActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CampsiteLotterySystemTheme {
-                ImageGalleryScreen()
+                ImageGalleryScreen(onBack = { finish() })
             }
         }
     }
