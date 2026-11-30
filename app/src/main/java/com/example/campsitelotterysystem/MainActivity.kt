@@ -25,6 +25,7 @@ import com.example.campsitelotterysystem.model.Lottery
 import com.example.campsitelotterysystem.model.Reservation
 import com.example.campsitelotterysystem.model.Review
 import com.example.campsitelotterysystem.model.User
+import com.example.campsitelotterysystem.ui.ActiveWaitListActivity
 import com.example.campsitelotterysystem.ui.AdminMenuActivity
 import com.example.campsitelotterysystem.ui.CampsiteDetailsScreen
 import com.example.campsitelotterysystem.ui.CampsiteSearchScreen
@@ -34,6 +35,7 @@ import com.example.campsitelotterysystem.ui.OwnerDashboardActivity
 import com.example.campsitelotterysystem.ui.PolicyScreen
 import com.example.campsitelotterysystem.ui.ProfileScreen
 import com.example.campsitelotterysystem.ui.ReservationConfirmationDialog
+import com.example.campsitelotterysystem.ui.ViewIncomingNotifications
 import com.example.campsitelotterysystem.ui.WelcomeScreen
 import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -41,7 +43,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 /** Which entrant screen is showing. Owners and admins get their own activities. */
-private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN, BOOKINGS }
+private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN, BOOKINGS, WAITLISTS, NOTIFICATIONS }
 
 /**
  * Purpose : App entry point. Shows the Welcome screen, then the entrant screens
@@ -221,6 +223,22 @@ class MainActivity : ComponentActivity() {
                                 screen = AppScreen.SEARCH
                                 selectedCampsite = found
                             }
+                        )
+                    }
+                    AppScreen.WAITLISTS -> {
+                        BackHandler { goTo(AppScreen.SEARCH) }
+                        ActiveWaitListActivity(
+                            userId = deviceId,
+                            onOpenSearch = { goTo(AppScreen.SEARCH) },
+                            onOpenProfile = { goTo(AppScreen.PROFILE) },
+                        )
+                    }
+                    AppScreen.NOTIFICATIONS -> {
+                            BackHandler { goTo(AppScreen.SEARCH) }
+                        ViewIncomingNotifications(
+                            userId = deviceId,
+                            onBack = { goTo(AppScreen.SEARCH)}
+
                         )
                     }
                 }

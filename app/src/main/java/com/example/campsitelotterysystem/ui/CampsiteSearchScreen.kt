@@ -48,6 +48,7 @@ fun CampsiteSearchScreen(
     onOpenProfile: () -> Unit = {},
     onOpenWaitlists: () -> Unit = {},
     onOpenBookings: (() -> Unit)? = null,
+    onOpenNotifications: (() -> Unit)? = null,
     onScanQr: (() -> Unit)? = null
 ) {
     var searchText by remember { mutableStateOf("") }
@@ -113,7 +114,7 @@ fun CampsiteSearchScreen(
                     add(DrawerItem("Explore / Search", { closeMenu() }, selected = true))
                     add(DrawerItem("Waitlists", { closeMenu(onOpenWaitlists) }))
                     if (onOpenBookings != null) add(DrawerItem("Bookings", { closeMenu(onOpenBookings) }))
-                    add(DrawerItem("Notifications", { closeMenu(onOpenNotifications) }))
+                    if (onOpenNotifications != null) add(DrawerItem("Notifications", { closeMenu(onOpenNotifications) }))
                     add(DrawerItem("Profile", { closeMenu(onOpenProfile) }))
                 }
             )
