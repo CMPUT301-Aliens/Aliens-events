@@ -74,6 +74,7 @@ fun WaitlistRow(
     val lotteryController by remember {mutableStateOf(LotteryController(FirestoreLotteryDB(), FirestoreUserDB()))}
     var primaryCampsite by remember {mutableStateOf<Campsite?>(null)}
     var errorMessage by remember {mutableStateOf("")}
+    var confirmationPopUp by remember {mutableStateOf(false)}
 
 
     LaunchedEffect(inputLottery.campsiteIds) {
@@ -135,6 +136,31 @@ fun WaitlistRow(
 
             Spacer(Modifier.height(8.dp))
 
+            val uponExitConfirmation = {
+                //attempt to leave lottery
+                lotteryController.leaveWaitingList(
+                    userId,
+                    lottery!!,
+                    onSuccess = {
+                        updateBanner("Successfully unenrolled!", true)
+                        lotteryController.getLotteryById(
+                            lotteryId = lottery!!.id,
+                            onSuccess = { updatedLottery -> lottery = updatedLottery },
+                            onFailure = {
+                                errorMessage = "Could not load lottery. "
+                                lottery = null
+                            })
+
+                    },
+                    onFailure = {
+                        buttonError = true
+                        updateBanner("Unenrolment failed.", false)
+                    }
+                )
+
+
+            }
+
             // Bottom section: label left, button right
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -147,30 +173,8 @@ fun WaitlistRow(
                 if ((lottery!!.status == "open") and (userId in lottery!!.waitingList)) {
                     statusText = "Open"; buttonText = "Leave"
 
-                    handleButtonPress = {
-                        //attempt to leave lottery
-                        lotteryController.leaveWaitingList(
-                            userId,
-                            lottery!!,
-                            onSuccess = {
-                                updateBanner("Successfully unenrolled!", true)
-                                lotteryController.getLotteryById(
-                                    lotteryId = lottery!!.id,
-                                    onSuccess = { updatedLottery -> lottery = updatedLottery },
-                                    onFailure = {
-                                        errorMessage = "Could not load lottery. "
-                                        lottery = null
-                                    })
 
-                            },
-                            onFailure = {
-                                buttonError = true
-                                updateBanner("Unenrolment failed.", false)
-                            }
-                        )
-
-
-                    }
+                    handleButtonPress  = {confirmationPopUp = true}
 
 
                 } else if ((lottery!!.status == "open") and (userId !in lottery!!.waitingList)) {
@@ -224,6 +228,19 @@ fun WaitlistRow(
 
                 if ((buttonText != "No button") and (!buttonError)) {
                     Button(onClick = handleButtonPress) { Text(buttonText) }
+                }
+
+                if (confirmationPopUp) {
+                    ConfirmDangerDialog(
+                        title = "Exit waitlist?",
+                        text = "Are you sure you want to exit this waiting list?",
+                        confirmLabel = "Leave waitlist",
+                        onDismiss = { confirmationPopUp = false },
+                        onConfirm = {
+                            confirmationPopUp = false
+                            uponExitConfirmation()
+                        }
+                    )
                 }
 
 
