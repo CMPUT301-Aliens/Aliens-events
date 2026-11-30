@@ -47,10 +47,8 @@ fun CampsiteSearchScreen(
     onCampsiteClick: (Campsite) -> Unit,
     onOpenProfile: () -> Unit = {},
     onOpenWaitlists: () -> Unit = {},
-    onOpenNotifications: () -> Unit = {},
     onOpenBookings: (() -> Unit)? = null,
     onScanQr: (() -> Unit)? = null
-
 ) {
     var searchText by remember { mutableStateOf("") }
     var allCampsites by remember { mutableStateOf<List<Campsite>>(emptyList()) }
