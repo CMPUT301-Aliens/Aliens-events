@@ -2,6 +2,9 @@ package com.example.campsitelotterysystem.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+val CampsiteOrange = Color(0xFFF5954B)
+val CampsiteOrangeDark = Color(0xFFD87830)
+
 val Purple80 = Color(0xFFD0BCFF)
 val PurpleGrey80 = Color(0xFFCCC2DC)
 val Pink80 = Color(0xFFEFB8C8)

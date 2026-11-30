@@ -50,18 +50,20 @@ fun CampsiteDetailsScreen(
     var reviews by remember { mutableStateOf<List<Review>>(emptyList()) }
     var reviewToDelete by remember { mutableStateOf<Review?>(null) }
 
-    LaunchedEffect(campsite.id) {
-        DBConnector.db.collection("reviews")
+    DisposableEffect(campsite.id) {
+        val listenerRegistration = DBConnector.db.collection("reviews")
             .whereEqualTo("campsiteId", campsite.id)
-            .get()
-            .addOnSuccessListener { querySnapshot ->
-                reviews = querySnapshot.documents.mapNotNull { doc ->
-                    doc.toObject(Review::class.java)?.copy(id = doc.id)
+            .addSnapshotListener { querySnapshot, error ->
+                if (error != null) return@addSnapshotListener
+                if (querySnapshot != null) {
+                    reviews = querySnapshot.documents.mapNotNull { doc ->
+                        doc.toObject(Review::class.java)?.copy(id = doc.id)
+                    }
                 }
             }
-            .addOnFailureListener {
-                // Silently ignore or log error
-            }
+        onDispose {
+            listenerRegistration.remove()
+        }
     }
 
     BackHandler {

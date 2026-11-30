@@ -29,6 +29,10 @@
             android:theme="@style/Theme.CampsiteLotterySystem"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".ui.AdminMenuActivity"
+            android:exported="false"
+            android:theme="@style/Theme.CampsiteLotterySystem" />
+        <activity
             android:name=".ui.AdminDashboardActivity"
             android:exported="false"
             android:theme="@style/Theme.CampsiteLotterySystem" />
@@ -61,6 +65,15 @@
             android:label="@string/title_activity_lottery_management"
             android:theme="@style/Theme.CampsiteLotterySystem"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.OwnerReservationsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.CampsiteLotterySystem"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.QRCodeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.CampsiteLotterySystem" />
     </application>
 
 </manifest>

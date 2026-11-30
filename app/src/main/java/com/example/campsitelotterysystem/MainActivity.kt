@@ -38,25 +38,41 @@ import com.example.campsitelotterysystem.ui.CampsiteSearchScreen
 import com.example.campsitelotterysystem.ui.OwnerDashboardActivity
 import com.example.campsitelotterysystem.ui.ProfileScreen
 import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
+import com.example.campsitelotterysystem.ui.PolicyScreen
+import com.example.campsitelotterysystem.ui.WelcomeScreen
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 
-private enum class AppScreen {
-    SEARCH, PROFILE, WIN, BOOKINGS
-}
-
+/** Which screen is showing. Waitlists are not built yet. */
+private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN, BOOKINGS }
 class MainActivity : ComponentActivity() {
+
+    private var screenState by mutableStateOf<AppScreen?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("START_AS_ENTRANT", false)) {
+            screenState = AppScreen.SEARCH
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra("START_AS_ENTRANT", false)) {
+            screenState = AppScreen.SEARCH
+        }
 
+        // Get the current device ID
         val deviceId = getCurrentUserId(this)
 
-        val campsiteController =
-            CampsiteController(FirestoreCampsiteDB())
+        // Create the campsite controller
+        val campsiteController = CampsiteController(FirestoreCampsiteDB())
 
         enableEdgeToEdge()
 
         setContent {
-
             var currentUser by remember {
                 mutableStateOf<com.example.campsitelotterysystem.model.User?>(null)
             }
@@ -75,33 +91,62 @@ class MainActivity : ComponentActivity() {
             }
 
             CampsiteLotterySystemTheme {
+                val defaultScreen = if (intent.getBooleanExtra("START_AS_ENTRANT", false)) AppScreen.SEARCH else AppScreen.WELCOME
+                var screen by rememberSaveable { mutableStateOf(defaultScreen) }
 
-                var screen by rememberSaveable {
-                    mutableStateOf(AppScreen.SEARCH)
+                screenState?.let {
+                    screen = it
+                    screenState = null
                 }
 
-                var selectedCampsite by remember {
-                    mutableStateOf<Campsite?>(null)
-                }
-
-                var winLottery by remember {
-                    mutableStateOf<com.example.campsitelotterysystem.model.Lottery?>(null)
-                }
+                // Campsite isn't saveable, so this resets to search after a rotation.
+                var selectedCampsite by remember { mutableStateOf<Campsite?>(null) }
+                var winLottery by remember { mutableStateOf<com.example.campsitelotterysystem.model.Lottery?>(null) }
+                var finishedReservation by remember { mutableStateOf<com.example.campsitelotterysystem.model.Reservation?>(null) }
 
                 when (screen) {
+                    AppScreen.WELCOME -> {
+                        WelcomeScreen(
+                            onSelectEntrant = { user ->
+                                currentUser = user
+                                selectedCampsite = null
+                                screen = AppScreen.SEARCH
+                            },
+                            onSelectOwner = { user ->
+                                currentUser = user
+                                startActivity(Intent(this@MainActivity, OwnerDashboardActivity::class.java))
+                            },
+                            onSelectAdmin = { user ->
+                                currentUser = user
+                                startActivity(Intent(this@MainActivity, com.example.campsitelotterysystem.ui.AdminMenuActivity::class.java))
+                            },
+                            onOpenPolicy = {
+                                screen = AppScreen.POLICY
+                            }
+                        )
+                    }
+
+                    AppScreen.POLICY -> {
+                        PolicyScreen(
+                            onBack = { screen = AppScreen.WELCOME }
+                        )
+                    }
 
                     AppScreen.SEARCH -> {
 
                         val campsite = selectedCampsite
 
                         if (campsite == null) {
+                            BackHandler {
+                                if (currentUser?.role == "admin") {
+                                    screen = AppScreen.WELCOME
+                                    startActivity(Intent(this@MainActivity, com.example.campsitelotterysystem.ui.AdminMenuActivity::class.java))
+                                } else {
+                                    screen = AppScreen.WELCOME
+                                }
+                            }
 
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .statusBarsPadding()
-                            ) {
-
+                            Box(Modifier.fillMaxSize().statusBarsPadding()) {
                                 CampsiteSearchScreen(
                                     controller = campsiteController,
 
@@ -115,42 +160,42 @@ class MainActivity : ComponentActivity() {
 
                                     onOpenWaitlists = {
 
-                                        FirestoreLotteryDB()
-                                            .getLotteriesWithUserInWaitlist(
-                                                deviceId,
+                                        // Opens the win screen for a lottery this device won.
+                                        FirestoreLotteryDB().getLotteriesWithUserInWaitlist(
+                                            deviceId,
 
-                                                onSuccess = { list ->
+                                            onSuccess = { list ->
 
-                                                    val won = list.firstOrNull {
-                                                        deviceId in it.winners
-                                                    }
+                                                val won = list.firstOrNull {
+                                                    deviceId in it.winners
+                                                }
 
-                                                    if (won != null) {
-                                                        winLottery = won
-                                                        screen = AppScreen.WIN
-                                                    } else {
-                                                        Toast.makeText(
-                                                            this@MainActivity,
-                                                            "You have no lottery wins yet.",
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
-                                                    }
-                                                },
-
-                                                onFailure = {
-                                                    Log.e(
-                                                        "Win",
-                                                        "Could not load lotteries",
-                                                        it
-                                                    )
-
+                                                if (won != null) {
+                                                    winLottery = won
+                                                    screen = AppScreen.WIN
+                                                } else {
                                                     Toast.makeText(
                                                         this@MainActivity,
-                                                        "Could not load your waitlists.",
+                                                        "You have no lottery wins yet.",
                                                         Toast.LENGTH_SHORT
                                                     ).show()
                                                 }
-                                            )
+                                            },
+
+                                            onFailure = {
+                                                Log.e(
+                                                    "Win",
+                                                    "Could not load lotteries",
+                                                    it
+                                                )
+
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    "Could not load your waitlists.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        )
                                     },
 
                                     // OPEN ACTIVE RESERVATIONS
@@ -159,6 +204,114 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
 
+                                // QR CODE SCANNER BUTTON
+                                ExtendedFloatingActionButton(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                        .padding(90.dp),
+
+                                    onClick = {
+
+                                        val scannerOptions =
+                                            GmsBarcodeScannerOptions.Builder()
+                                                .setBarcodeFormats(
+                                                    Barcode.FORMAT_QR_CODE
+                                                )
+                                                .build()
+
+                                        GmsBarcodeScanning
+                                            .getClient(
+                                                this@MainActivity,
+                                                scannerOptions
+                                            )
+                                            .startScan()
+
+                                            .addOnSuccessListener { barcode ->
+
+                                                val qrValue =
+                                                    barcode.rawValue?.trim()
+
+                                                if (qrValue.isNullOrEmpty()) {
+
+                                                    Toast.makeText(
+                                                        this@MainActivity,
+                                                        "QR code is empty.",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+
+                                                } else {
+
+                                                    campsiteController.getAllCampsites(
+
+                                                        onSuccess = { campsites ->
+
+                                                            val matchedCampsite =
+                                                                campsites.firstOrNull {
+                                                                    it.id == qrValue ||
+                                                                            it.qrCodeData == qrValue
+                                                                }
+
+                                                            if (matchedCampsite != null) {
+
+                                                                selectedCampsite =
+                                                                    matchedCampsite
+
+                                                            } else {
+
+                                                                Toast.makeText(
+                                                                    this@MainActivity,
+                                                                    "No campsite matches this QR code.",
+                                                                    Toast.LENGTH_SHORT
+                                                                ).show()
+                                                            }
+                                                        },
+
+                                                        onFailure = { error ->
+
+                                                            Log.e(
+                                                                "QRScan",
+                                                                "Could not load campsites",
+                                                                error
+                                                            )
+
+                                                            Toast.makeText(
+                                                                this@MainActivity,
+                                                                "Could not load campsite details.",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    )
+                                                }
+                                            }
+
+                                            .addOnCanceledListener {
+                                                Log.d(
+                                                    "QRScan",
+                                                    "QR scanning was cancelled"
+                                                )
+                                            }
+
+                                            .addOnFailureListener { error ->
+
+                                                Log.e(
+                                                    "QRScan",
+                                                    "QR scanning failed",
+                                                    error
+                                                )
+
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    "Unable to scan QR code.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                    }
+                                ) {
+                                    Text("Scan QR")
+                                }
+
+                                // EXISTING TEST BUTTONS
                                 Row(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
@@ -233,15 +386,14 @@ class MainActivity : ComponentActivity() {
                             CampsiteDetailsScreen(
                                 campsite = campsite,
                                 userId = deviceId,
-
                                 onBack = {
                                     selectedCampsite = null
                                 },
 
                                 isAdmin = currentUser?.role == "admin",
 
-                                onDeleteReview = {
-                                        review, onComplete, onError ->
+                                // Allows admin to remove campsite ratings.
+                                onDeleteReview = { review, onComplete, onError ->
 
                                     val db =
                                         com.example.campsitelotterysystem.db.DBConnector.db
@@ -419,6 +571,10 @@ class MainActivity : ComponentActivity() {
                             onOpenSearch = {
                                 selectedCampsite = null
                                 screen = AppScreen.SEARCH
+                            },
+                            onDeleted = {
+                                selectedCampsite = null
+                                screen = AppScreen.WELCOME
                             }
                         )
                     }
@@ -434,19 +590,19 @@ class MainActivity : ComponentActivity() {
 
                             com.example.campsitelotterysystem.ui.LotteryWinScreen(
                                 lottery = it,
-
-                                onBack = {
+                                onBack = { winLottery = null; screen = AppScreen.SEARCH },
+                                onReserved = { res ->
                                     winLottery = null
-                                    screen = AppScreen.SEARCH
+                                    finishedReservation = res
                                 },
-
-                                onReserved = {
-                                    winLottery = null
-                                    screen = AppScreen.SEARCH
-                                },
-
-                                onDeclined = {
-                                    winLottery = null
+                                onDeclined = { winLottery = null; screen = AppScreen.SEARCH }
+                            )
+                        }
+                        finishedReservation?.let { res ->
+                            com.example.campsitelotterysystem.ui.ReservationConfirmationDialog(
+                                reservation = res,
+                                onDone = {
+                                    finishedReservation = null
                                     screen = AppScreen.SEARCH
                                 }
                             )

@@ -11,7 +11,8 @@ import com.example.campsitelotterysystem.model.Campsite
 /**
  * Purpose: Checks, saves, and finds lotteries, gets the entrants on a waitlist, draws the winners (#35),
  * checks and builds waitlist notifications (#43), finds which campsites are already in a lottery (#16),
- * saves owners' edits (#33), checks the waitlist capacity (#34), and checks when winners can book (#18).
+ * saves owners' edits (#33), checks the waitlist capacity (#34), checks when winners can book (#18),
+ * and finds other owners' campsites and builds invites for pooled lotteries (#111).
  * Role: Sits between the lottery screens and LotteryDB and UserDB. Invalid lotteries are never saved.
  * Outstanding issues: There is no server, so the draw runs when a screen calls drawIfReady after registration ends.
  * Nothing sets a lottery to "closed" yet, so after the draw its campsites can't be put in a new lottery.
@@ -139,12 +140,18 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
     }
     /** Gets the users on the lottery's waitlist, in the order they joined. An entrant with no profile comes back with only their device ID. */
     fun getWaitlistEntrants(lottery: Lottery, onSuccess: (List<User>) -> Unit, onFailure: (Exception) -> Unit) {
-        val ids = lottery.waitingList
+        getUsers(lottery.waitingList, onSuccess, onFailure)
+    }
+
+    /**
+     * Gets the users with the given IDs, in the same order (#43, #111).
+     * A user with no profile comes back with only their device ID.
+     */
+    fun getUsers(ids: List<String>, onSuccess: (List<User>) -> Unit, onFailure: (Exception) -> Unit) {
         if (ids.isEmpty()) {
             onSuccess(emptyList())
             return
         }
-
         val found = mutableMapOf<String, User>()
         var processedCount = 0
 
@@ -279,6 +286,58 @@ class LotteryController(private val lotteryDB: LotteryDB, private val userDB: Us
      */
     fun campsiteNames(campsiteIds: List<String>, campsites: List<Campsite>): List<String> {
         return campsiteIds.map { id -> campsites.firstOrNull { it.id == id }?.name ?: id }
+    }
+
+    /**
+     * Picks out the campsites that belong to other owners (#111),
+     * so the owner can add them to a pooled lottery.
+     * Campsites with no ID are left out, because they can't be saved in a lottery.
+     */
+    fun otherOwnersCampsites(allCampsites: List<Campsite>, ownerId: String): List<Campsite> {
+        return allCampsites.filter { it.id.isNotBlank() && it.ownerId != ownerId }
+    }
+
+    /**
+     * Turns a lottery's campsite IDs into names for the summary (#111).
+     * Campsites from other owners are marked, so the owner can see who else is in a pooled lottery.
+     * Shows the ID instead if a campsite isn't known.
+     */
+    fun pooledCampsiteNames(campsiteIds: List<String>, campsites: List<Campsite>, ownerId: String): List<String> {
+        return campsiteIds.map { id ->
+            val campsite = campsites.firstOrNull { it.id == id }
+            when {
+                campsite == null -> id
+                campsite.ownerId != ownerId -> "${campsite.name} (another owner)"
+                else -> campsite.name
+            }
+        }
+    }
+
+    /**
+     * Builds the invite for other owners whose campsites were just added to a pooled lottery (#111).
+     * Campsites that were already in the lottery are left out, so saving again doesn't invite anyone twice.
+     * Sends back null if no other owner's campsite was added.
+     */
+    fun buildPoolInvite(
+        lottery: Lottery,
+        previousCampsiteIds: List<String>,
+        campsites: List<Campsite>,
+        senderId: String,
+        now: Date
+    ): Notification? {
+        val added = campsites.filter {
+            it.id in lottery.campsiteIds && it.id !in previousCampsiteIds && it.ownerId != senderId
+        }
+        if (added.isEmpty()) return null
+        return Notification(
+            timestamp = now,
+            senderId = senderId,
+            recipientIds = added.map { it.ownerId }.distinct(),
+            messageContent = "Campsites added to a pooled lottery: ${added.joinToString(", ") { it.name }}. " +
+                    "Open Manage Lottery on your campsite to see the details.",
+            type = "pooled_lottery_invite",
+            lotteryId = lottery.id
+        )
     }
 
     /**
