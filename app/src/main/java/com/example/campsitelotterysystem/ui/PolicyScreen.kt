@@ -124,7 +124,7 @@ fun PolicyScreen(
                 onClick = onBack,
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFF26D21),
+                    containerColor = Color(0xFFF5954B),
                     contentColor = Color.White
                 ),
                 modifier = Modifier

@@ -46,6 +46,18 @@ import android.widget.Toast
 /** Which screen is showing. Waitlists and Bookings are not built yet. */
 private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN }
 class MainActivity : ComponentActivity() {
+    
+    // We need to store the requested screen state so we can update it
+    private var requestedScreenState: ((AppScreen) -> Unit)? = null
+    
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // If we returned to MainActivity via the Admin Menu "Entrant" button
+        if (intent.getBooleanExtra("START_AS_ENTRANT", false)) {
+            requestedScreenState?.invoke(AppScreen.SEARCH)
+        }
+    }
+    
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -81,6 +93,8 @@ class MainActivity : ComponentActivity() {
                 var winLottery by remember { mutableStateOf<com.example.campsitelotterysystem.model.Lottery?>(null) }
                 var finishedReservation by remember { mutableStateOf<com.example.campsitelotterysystem.model.Reservation?>(null) }
 
+                requestedScreenState = { newScreen -> screen = newScreen }
+
                 when (screen) {
                     AppScreen.WELCOME -> {
                         WelcomeScreen(
@@ -95,7 +109,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onSelectAdmin = { user ->
                                 currentUser = user
-                                startActivity(Intent(this@MainActivity, AdminDashboardActivity::class.java))
+                                startActivity(Intent(this@MainActivity, com.example.campsitelotterysystem.ui.AdminMenuActivity::class.java))
                             },
                             onOpenPolicy = {
                                 screen = AppScreen.POLICY
