@@ -62,4 +62,38 @@ class ReservationConfirmationDialogTest {
         composeRule.onNodeWithText("Done").performClick()
         assertTrue(doneClicked)
     }
+
+    @Test
+    fun confirmationDialogDisplaysExportCsvButtonAndClicks() {
+        val checkIn = Date(1_780_000_000_000L)
+        val checkOut = Date(1_780_172_800_000L)
+        
+        val reservation = Reservation(
+            id = "BOOK-CSV-123",
+            entrantId = "user-1",
+            campsiteId = "camp-1",
+            campsiteName = "Export Test Camp",
+            campsiteLocation = "Export City, AB",
+            reservedDates = listOf(checkIn, checkOut),
+            totalCost = 150.0
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                ReservationConfirmationDialog(
+                    reservation = reservation,
+                    onDone = { }
+                )
+            }
+        }
+
+        // Verify the CSV Export button is displayed
+        composeRule.onNodeWithText("Export as CSV").assertIsDisplayed()
+        
+        // Perform click to ensure no crashes occur during file generation logic
+        composeRule.onNodeWithText("Export as CSV").performClick()
+        
+        // Wait for idle to allow coroutines (like Snackbar) to process
+        composeRule.waitForIdle()
+    }
 }

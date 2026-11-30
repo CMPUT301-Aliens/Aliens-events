@@ -38,7 +38,7 @@ class AdminDashboardActivity : ComponentActivity() {
         setContent {
             CampsiteLotterySystemTheme {
                 // Tracks toggle state between Admin Dashboard and System Logs
-                var currentScreen by remember { mutableStateOf("DASHBOARD") }
+                var currentScreen by remember { mutableStateOf(intent.getStringExtra("START_SCREEN") ?: "DASHBOARD") }
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),

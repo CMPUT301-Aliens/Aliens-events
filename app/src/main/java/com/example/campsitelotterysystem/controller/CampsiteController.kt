@@ -8,6 +8,7 @@ import java.util.Calendar
 import java.util.Date
 
 /**
+ * - to do : Generate a unique QR code for a campsite
  * Purpose : validates campsites details , associates a campsite to its owner and asks campsiteDB to save , read campsites.
  * Role : middlemen between the screen and campsiteDB.
  * Design pattern : Dependency Injection the campsiteDB is passed in through the constructor (tests can use fake database).
@@ -183,4 +184,25 @@ class CampsiteController(private val campsiteDB: CampsiteDB = FirestoreCampsiteD
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.time
+
+
+    fun qrContentFor(campsiteId : String) : String = QR_PREFIX + campsiteId
+
+    fun campsiteIdFromQr(scannedText : String) : String? = if (scannedText.startsWith(QR_PREFIX)) scannedText.removePrefix(QR_PREFIX).ifBlank {null} else null
+
+    fun generateQrCode(campsite : Campsite, onSuccess : (Campsite) -> Unit, onFailure : (Exception) -> Unit) {
+        if (campsite.id.isBlank()){
+            onFailure(IllegalArgumentException("Save the campsite before generating a QR code."))
+            return
+        }
+        if (campsite.qrCodeData.isNotBlank()){
+            onSuccess(campsite)
+            return
+        }
+        val updated = campsite.copy(qrCodeData = qrContentFor(campsite.id))
+        campsiteDB.updateCampsite(updated, onSuccess = {onSuccess(updated)}, onFailure = onFailure)
+    }
+    companion object {
+        const val QR_PREFIX = "campsitelottery://campsite/"
+    }
 }
