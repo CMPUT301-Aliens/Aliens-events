@@ -30,7 +30,8 @@ class WelcomeScreenTest {
     private class FakeUserDB(
         var failSignIn: Boolean = false,
         var failRoleUpdate: Boolean = false,
-        var holdSignInResponse: Boolean = false
+        var holdSignInResponse: Boolean = false,
+        var initialRole: String = "entrant"
     ) : UserDB {
         var signedInDeviceId: String? = null
         val updatedUsers = mutableListOf<User>()
@@ -49,7 +50,7 @@ class WelcomeScreenTest {
             if (failSignIn) {
                 onFailure(Exception("Simulated sign-in failure"))
             } else {
-                onSuccess(User(deviceId = deviceId, role = "entrant"))
+                onSuccess(User(deviceId = deviceId, role = initialRole))
             }
         }
 
@@ -289,6 +290,31 @@ class WelcomeScreenTest {
 
         composeRule.runOnIdle {
             Assert.assertTrue(policyOpened)
+        }
+    }
+
+    @Test
+    fun adminRoleIsPreservedWhenSelectingOtherRoles() {
+        val fakeDB = FakeUserDB(initialRole = "admin")
+        var selectedUser: User? = null
+
+        composeRule.setContent {
+            MaterialTheme {
+                WelcomeScreen(
+                    userDB = fakeDB,
+                    onSelectEntrant = { selectedUser = it },
+                    onSelectOwner = {},
+                    onSelectAdmin = {},
+                    onOpenPolicy = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Entrant").performClick()
+
+        composeRule.runOnIdle {
+            Assert.assertEquals("admin", selectedUser?.role)
+            Assert.assertEquals("admin", fakeDB.updatedUsers.lastOrNull()?.role)
         }
     }
 }
