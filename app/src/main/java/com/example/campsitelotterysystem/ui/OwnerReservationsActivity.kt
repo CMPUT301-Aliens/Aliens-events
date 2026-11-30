@@ -157,6 +157,9 @@ fun OwnerReservationsScreen(campsiteId: String?, ownerId: String, refreshKey: In
                     openDays = campsite?.availableDates ?: emptyList(),
                     title = campsite?.name
                 )
+                if (!isLoading && lists.active.isEmpty() && lists.past.isEmpty()){
+                    Text("No dates are booked for this campsite yet.", color = MutedText)
+                }
             }
 
             PillTabs(
