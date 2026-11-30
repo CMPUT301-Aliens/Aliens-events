@@ -91,13 +91,13 @@ fun WaitlistRow(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
 
-            if (primaryCampsite == null) {
-                Text("Could not load this campsite, please try again!")
-            }
-            else if (lottery == null) {
-                Text("Could not load the lottery for this campsite, please try again!")
-            }
-            else {
+        if (primaryCampsite == null) {
+            Text("Could not load this campsite, please try again!")
+        }
+        else if (lottery == null) {
+            Text("Could not load the lottery for this campsite, please try again!")
+        }
+        else {
 
             // Top section: image + three text lines
             Row(verticalAlignment = Alignment.Top) {
@@ -230,9 +230,9 @@ fun WaitlistRow(
 
             }
 
+        }
+    }
 }
-                }
-            }
 
 
 
@@ -276,73 +276,71 @@ fun ActiveWaitListActivity(
 
     if (bookingScreen == null) {
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Title + menu + search bar
-        item {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Open menu")
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Title + menu + search bar
+            item {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) {
+                                Icon(Icons.Default.Menu, contentDescription = "Open menu")
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Explore / Search") },
+                                    onClick = { menuExpanded = false
+                                        onOpenSearch()})
+                                DropdownMenuItem(
+                                    text = { Text("Waitlists") },
+                                    onClick = { menuExpanded = false })
+                                DropdownMenuItem(
+                                    text = { Text("Bookings") },
+                                    onClick = { menuExpanded = false })
+                                DropdownMenuItem(
+                                    text = { Text("Profile") },
+                                    onClick = { menuExpanded = false;
+                                        onOpenProfile()}
+                                )
+                            }
                         }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Explore / Search") },
-                                onClick = { menuExpanded = false
-                                onOpenSearch()})
-                            DropdownMenuItem(
-                                text = { Text("Waitlists") },
-                                onClick = { menuExpanded = false })
-                            DropdownMenuItem(
-                                text = { Text("Bookings") },
-                                onClick = { menuExpanded = false })
-                            DropdownMenuItem(
-                                text = { Text("Profile") },
-                                onClick = { menuExpanded = false;
-                                onOpenProfile()}
-                            )
-                        }
+
+                        Text(
+                            text = "Active waiting lists",
+                            style = MaterialTheme.typography.headlineMedium
+                        )
                     }
 
-                    Text(
-                        text = "Active waiting lists",
-                        style = MaterialTheme.typography.headlineMedium
-                    )
                 }
 
             }
 
+            items(waitlists, key = { it.id }) { item ->
+                WaitlistRow(inputLottery = item,
+                    userId = userId,
+                    updateBanner = updateBanner,
+                    displayNextScreen = {
+                        bookingScreen = it
+
+
+                    })
+            }
+
         }
-
-        items(waitlists, key = { it.id }) { item ->
-            WaitlistRow(inputLottery = item,
-                userId = userId,
-                updateBanner = updateBanner,
-                displayNextScreen = {
-                    bookingScreen = it
-
-
-                })
-        }
-
-    }
     }
     else {
         LotteryWinScreen(
-        lottery = bookingScreen!!,
-        onBack = {bookingScreen = null},
-        onReserved = {bookingScreen = null; isLoading = true},
-        onDeclined = {bookingScreen = null; isLoading = true})
+            lottery = bookingScreen!!,
+            onBack = {bookingScreen = null},
+            onReserved = {bookingScreen = null; isLoading = true},
+            onDeclined = {bookingScreen = null; isLoading = true})
 
     }
 
 }
-
-

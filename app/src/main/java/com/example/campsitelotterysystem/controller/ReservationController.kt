@@ -15,7 +15,9 @@ import java.util.UUID
  * Purpose : Validates, calculates cost, confirms campsite reservations, sends confirmation notifications (US 01.05.01),
  * and manages active, past, cancelled, and rejected reservations for entrants and owners.
  * Role : Mediates between the booking/management UI, ReservationDB, and NotificationController.
- * Outstanding issues : CSV export is handled in a separate task.
+ * US 01.07.02: cancelling sends a cancellation notification, and buildCancellationCsv gives the
+ * text for the "Download Cancellation (CSV)" button.
+ * Outstanding issues : The campsite owner is not notified when an entrant cancels.
  */
 data class ReservationLists(
     val active: List<Reservation> = emptyList(),
@@ -38,8 +40,7 @@ class ReservationController(
                 errors.add("Check-out must be after check-in.")
             }
         } else if (reservation.reservedDates.size >= 2 &&
-            !reservation.reservedDates.last().after(reservation.reservedDates.first())
-        ) {
+            !reservation.reservedDates.max().after(reservation.reservedDates.min())        ) {
             errors.add("Check-out must be after check-in.")
         }
         if (reservation.numberOfGuests < 1) {
@@ -67,10 +68,25 @@ class ReservationController(
             return
         }
 
-        val effectiveDates = reservation.reservedDates.ifEmpty {
-            listOf(reservation.checkIn, reservation.checkOut)
+        // reservedDates holds the NIGHTS picked, so check-out is the morning after the last night.
+        // (bookedDays / isDateRangeFree treat checkOut as exclusive, so using the last night here
+        // left that night unbooked and open to double-booking.)
+        val nightsPicked = reservation.reservedDates.sorted()
+        val effectiveDates: List<Date>
+        val checkIn: Date
+        val checkOut: Date
+        val nights: Int
+        if (nightsPicked.isNotEmpty()) {
+            effectiveDates = nightsPicked
+            checkIn = nightsPicked.first()
+            checkOut = dayAfter(nightsPicked.last())
+            nights = nightsPicked.size
+        } else {
+            effectiveDates = listOf(reservation.checkIn, reservation.checkOut)
+            checkIn = reservation.checkIn
+            checkOut = reservation.checkOut
+            nights = maxOf(1, nightsBetween(checkIn, checkOut))
         }
-        val nights = maxOf(1, effectiveDates.size - 1)
         val computedCost = if (reservation.totalCost > 0.0) {
             reservation.totalCost
         } else {
@@ -80,8 +96,8 @@ class ReservationController(
         val confirmed = reservation.copy(
             status = "active",
             reservedDates = effectiveDates,
-            checkIn = effectiveDates.first(),
-            checkOut = effectiveDates.last(),
+            checkIn = checkIn,
+            checkOut = checkOut,
             rulesAccepted = true,
             acceptedRules = true,
             totalCost = computedCost
@@ -261,12 +277,81 @@ class ReservationController(
             onInvalid("Only active reservations can be cancelled.")
             return
         }
+        val cancelled = reservation.copy(status = "cancelled")
         reservationDB.updateReservationStatus(
-            reservation.copy(status = "cancelled"),
-            onSuccess,
-            onFailure
+            cancelled,
+            onSuccess = {
+                // US 01.07.02: confirm the cancellation by notification.
+                sendReservationCancellationNotification(cancelled)
+                onSuccess()
+            },
+            onFailure = onFailure
         )
     }
+
+    /**
+     * US 01.07.02: the text of a cancellation receipt as CSV (header row + one data row).
+     * The screen saves it to Downloads when the entrant taps "Download Cancellation (CSV)".
+     */
+    fun buildCancellationCsv(reservation: Reservation, cancelledAt: Date = Date()): String {
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CANADA)
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.CANADA)
+        val nights = reservation.reservedDates.sorted()
+        val checkIn = nights.firstOrNull() ?: reservation.checkIn
+        val checkOut = if (nights.isNotEmpty()) dayAfter(nights.last()) else reservation.checkOut
+        fun cell(value: String) = "\"" + value.replace("\"", "\"\"") + "\""
+        val header = listOf(
+            "Booking ID", "Campsite", "Location", "Check-in", "Check-out",
+            "Guests", "Total Cost", "Status", "Refund", "Cancelled At"
+        ).joinToString(",")
+        val row = listOf(
+            reservation.id,
+            reservation.campsiteName,
+            reservation.campsiteLocation,
+            day.format(checkIn),
+            day.format(checkOut),
+            reservation.numberOfGuests.toString(),
+            String.format(java.util.Locale.US, "%.2f", reservation.totalCost),
+            "Cancelled",
+            if (reservation.refunded) "Refunded" else "Not refunded",
+            stamp.format(cancelledAt)
+        ).joinToString(",") { cell(it) }
+        return header + "\n" + row
+    }
+
+    /** US 01.07.02: tells the entrant their reservation was cancelled (respects their notification setting). */
+    private fun sendReservationCancellationNotification(reservation: Reservation) {
+        userDB.getUserById(
+            reservation.entrantId,
+            onSuccess = { entrant ->
+                if (entrant != null) {
+                    val label = reservation.campsiteName.ifBlank { reservation.campsiteId }
+                    val notification = Notification(
+                        id = UUID.randomUUID().toString(),
+                        timestamp = Date(),
+                        senderId = "system",
+                        recipientIds = listOf(entrant.deviceId),
+                        messageContent = "Your reservation for $label (Booking ID: ${reservation.id}) has been cancelled.",
+                        type = "reservation_cancellation"
+                    )
+                    notificationController.sendNotification(
+                        recipients = listOf(entrant),
+                        senderId = "system",
+                        notification = notification,
+                        onSuccess = {},
+                        onFailure = {}
+                    )
+                }
+            },
+            onFailure = {}
+        )
+    }
+
+    private fun dayAfter(date: Date): Date =
+        Calendar.getInstance().apply { time = date; add(Calendar.DAY_OF_MONTH, 1) }.time
+
+    private fun nightsBetween(start: Date, end: Date): Int =
+        Math.round((end.time - start.time) / (24.0 * 60 * 60 * 1000)).toInt()
 
     private fun sendReservationConfirmationNotification(reservation: Reservation) {
         userDB.getUserById(

@@ -4,47 +4,41 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.campsitelotterysystem.controller.LotteryController
+import com.example.campsitelotterysystem.controller.NotificationController
 import com.example.campsitelotterysystem.db.FirestoreLotteryDB
+import com.example.campsitelotterysystem.db.FirestoreNotificationDB
 import com.example.campsitelotterysystem.db.FirestoreUserDB
+import com.example.campsitelotterysystem.db.getCurrentUserId
 import com.example.campsitelotterysystem.model.Lottery
 import com.example.campsitelotterysystem.model.User
-import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
+import com.example.campsitelotterysystem.ui.components.*
+import com.example.campsitelotterysystem.ui.theme.*
 import java.util.Date
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Checkbox
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.platform.LocalContext
-import com.example.campsitelotterysystem.controller.NotificationController
-import com.example.campsitelotterysystem.db.FirestoreNotificationDB
-import com.example.campsitelotterysystem.db.getCurrentUserId
 
 /**
- * Purpose: The owner's Waitlist & Winner Management screen (#41, #35, #43, #34, #18).
- * Role: Opened from the lottery details with EXTRA_CAMPSITE_ID. Loads the campsite's
- * lottery, runs the draw if registration has ended, then shows the entrants and winners.
- * The owner can tick entrants and send them a notification.
- * Outstanding issues: The draw only runs when this screen is opened after registration
- * ends. Winners are not notified automatically yet. Reopen the screen to see new entrants.
+ * Purpose: The owner's "Waitlist & Winner Management" screen (US 02.05.01, 02.09.01, 02.10.01, 02.10.02;
+ * #41, #35, #43, #34, #18).
+ * Role: Opened from the lottery screen with EXTRA_CAMPSITE_ID. Loads the campsite's lottery, runs the draw
+ * if registration has ended, then shows the Waitlist Overview, the Entrant List, the Broadcast Messaging
+ * Tool and the Sent Notifications Log.
+ * Outstanding issues: The draw can only run once registration has ended ("Run Automated Winner Draw" is
+ * disabled before then). Winners are not notified automatically yet.
  */
 class LotteryManagementActivity : ComponentActivity() {
     companion object {
@@ -57,26 +51,21 @@ class LotteryManagementActivity : ComponentActivity() {
         val campsiteId = intent.getStringExtra(EXTRA_CAMPSITE_ID)
         setContent {
             CampsiteLotterySystemTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    LotteryManagementScreen(
-                        campsiteId = campsiteId,
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+                LotteryManagementScreen(campsiteId = campsiteId, onBack = { finish() })
             }
         }
     }
 }
+
 /**
- * Shows the owner's Waitlist & Winner Management screen (#41, #35, #43, #34).
- * Loads the campsite's lottery, runs the draw if registration has ended, and lists the
- * entrants and winners. The owner can tick entrants and send them a notification.
+ * Shows the owner's Waitlist & Winner Management screen.
  *
  * @param campsiteId the campsite whose lottery to show, or null if none was given
  * @param modifier layout changes from the screen that shows this one
+ * @param onBack called by the header's back button; no back button when null
  */
 @Composable
-fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier) {
+fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     val lotteryController = remember { LotteryController(FirestoreLotteryDB(), FirestoreUserDB()) }
     var lottery by remember { mutableStateOf<Lottery?>(null) }
     var entrants by remember { mutableStateOf<List<User>>(emptyList()) }
@@ -89,6 +78,41 @@ fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier) 
     var notificationText by remember { mutableStateOf("") }
     var sendStatus by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
+    var isDrawing by remember { mutableStateOf(false) }
+    var showAllEntrants by remember { mutableStateOf(false) }
+
+    fun loadEntrants(current: Lottery) {
+        lotteryController.getWaitlistEntrants(
+            current,
+            onSuccess = { users ->
+                entrants = users
+                isLoading = false
+            },
+            onFailure = { error ->
+                message = "Could not load the waitlist: ${error.message}"
+                isLoading = false
+            }
+        )
+    }
+
+    /** Runs the draw if registration has ended (it does nothing before then), then reloads the list. */
+    fun drawIfReady(found: Lottery) {
+        isDrawing = true
+        lotteryController.drawIfReady(
+            found,
+            Date(),
+            onSuccess = { current ->
+                lottery = current
+                isDrawing = false
+                loadEntrants(current)
+            },
+            onFailure = { error ->
+                message = "Could not run the draw: ${error.message}"
+                isDrawing = false
+                isLoading = false
+            }
+        )
+    }
 
     LaunchedEffect(campsiteId) {
         if (campsiteId == null) {
@@ -104,28 +128,7 @@ fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier) 
                     message = "This campsite has no lottery yet."
                     isLoading = false
                 } else {
-                    lotteryController.drawIfReady(
-                        found,
-                        Date(),
-                        onSuccess = { current ->
-                            lottery = current
-                            lotteryController.getWaitlistEntrants(
-                                current,
-                                onSuccess = { users ->
-                                    entrants = users
-                                    isLoading = false
-                                },
-                                onFailure = { error ->
-                                    message = "Could not load the waitlist: ${error.message}"
-                                    isLoading = false
-                                }
-                            )
-                        },
-                        onFailure = { error ->
-                            message = "Could not run the draw: ${error.message}"
-                            isLoading = false
-                        }
-                    )
+                    drawIfReady(found)
                 }
             },
             onFailure = { error ->
@@ -135,155 +138,247 @@ fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier) 
         )
     }
 
-    Column(
+    AppPage(
+        title = "Waitlist & Winner Management",
+        subtitle = "Monitor entrants, trigger the draw, and send updates.",
+        onBack = onBack,
         modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
     ) {
-        Text("Waitlist & Winner Management", style = MaterialTheme.typography.titleLarge)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+                .navigationBarsPadding()
+                .imePadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (isLoading) LoadingRow()
+            if (message.isNotEmpty()) Text(message, color = MutedText)
 
-        if (isLoading) {
-            Text("Loading...")
-        }
-        if (message.isNotEmpty()) {
-            Text(message)
-        }
-
-        lottery?.let { current ->
-            // #34: show the count out of the capacity, if the owner set one.
-            val capacity = current.waitlistCapacity
-            if (capacity == null) {
-                Text("Total entrants: ${current.waitingList.size} (no limit)")
-            } else {
-                Text("Total entrants: ${current.waitingList.size} / $capacity")
-            }
-            if (current.isWaitlistFull()) {
-                Text("The waitlist is full, so no one else can join.")
-            }
-            Text("Winners to draw: ${current.numberOfWinners}")
-
-            if (current.status == "drawn") {
-                Text(
-                    "Winners",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 16.dp)
-                )
+            lottery?.let { current ->
+                val now = Date()
+                val isDrawn = current.status == "drawn"
+                val registrationEnded = !now.before(current.registrationEndDate)
                 val winners = entrants.filter { it.deviceId in current.winners }
-                if (!isLoading && winners.isEmpty()) {
-                    Text("No one joined the waitlist, so there are no winners.")
-                }
-                winners.forEach { winner ->
-                    val name = winner.name.ifBlank { "No name given" }
-                    Text("$name (ID: ${winner.deviceId})")
-                }
-            } else {
-                Text("The draw runs automatically after registration ends on ${formatDateTime(current.registrationEndDate)}.")
-            }
-            // #18: show the owner when winners can confirm their reservations.
-            Text("Booking period: ${formatDateTime(current.bookingStartDate)} to ${formatDateTime(current.bookingEndDate)}")
-            if (current.isBookingOpen(Date())) {
-                Text("Winners can confirm their reservations now.")
-            }
 
-            Text(
-                "Entrant list",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 16.dp)
-            )
-            if (entrants.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = selectedIds.size == entrants.size,
-                        onCheckedChange = { checked ->
-                            selectedIds = if (checked) entrants.map { it.deviceId }.toSet() else emptySet()
-                        }
+                // ------------------------------------------------ overview (#34)
+                SectionCard("Waitlist Overview") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val capacity = current.waitlistCapacity
+                        StatTile(
+                            if (capacity == null) "${current.waitingList.size}" else "${current.waitingList.size} / $capacity",
+                            "Total Entrants", Modifier.weight(1f),
+                            caption = if (capacity == null) "No limit" else null
+                        )
+                        StatTile(current.numberOfWinners.toString(), "Slots to Draw", Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        when {
+                            isDrawn -> "Draw complete · ${winners.size} winner(s) selected"
+                            registrationEnded -> "Ready to draw · No winners selected"
+                            else -> "Registration open until ${formatDateTime(current.registrationEndDate)}"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
                     )
-                    Text("Select all")
-                }
-            }
-            entrants.forEach { entrant ->
-                val name = entrant.name.ifBlank { "No name given" }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = entrant.deviceId in selectedIds,
-                        onCheckedChange = { checked ->
-                            selectedIds = if (checked) selectedIds + entrant.deviceId else selectedIds - entrant.deviceId
-                        }
+                    if (current.isWaitlistFull()) {
+                        Text("The waitlist is full, so no one else can join.", style = MaterialTheme.typography.bodySmall, color = BrandOrangeDark)
+                    }
+                    // #18: when winners can confirm their reservations.
+                    Text(
+                        "Booking period: ${formatDateTime(current.bookingStartDate)} to ${formatDateTime(current.bookingEndDate)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
                     )
-                    Text("$name (ID: ${entrant.deviceId})")
+                    if (current.isBookingOpen(now)) {
+                        Text("Winners can confirm their reservations now.", style = MaterialTheme.typography.bodySmall, color = SuccessGreen)
+                    }
                 }
-            }
-            if (!isLoading && entrants.isEmpty()) {
-                Text("No entrants have joined the waitlist yet.")
-            }
 
-            // #43: the owner sends a notification to the entrants they ticked.
-            if (entrants.isNotEmpty()) {
-                Text(
-                    "Send a notification",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 16.dp)
-                )
-                OutlinedTextField(
-                    value = notificationText,
-                    onValueChange = { notificationText = it },
-                    label = { Text("Message to selected entrants") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    enabled = !isSending,
-                    onClick = {
-                        val chosenIds = selectedIds.toList()
-                        val errors = lotteryController.validateWaitlistMessage(current, notificationText, chosenIds)
-                        if (errors.isNotEmpty()) {
-                            sendStatus = errors.joinToString("\n")
-                        } else {
-                            isSending = true
-                            sendStatus = ""
-                            val notification = lotteryController.buildWaitlistNotification(
-                                current, ownerId, chosenIds, notificationText, Date()
-                            )
-                            val recipients = entrants.filter { it.deviceId in selectedIds }
-                            val delivered = recipients.count { it.notificationsEnabled }
-                            // sendNotification calls onSuccess once per save: one for each entrant who allows
-                            // notifications, one for the owner's sent copy, and one for the admin log.
-                            val savesNeeded = delivered + 2
-                            var savesDone = 0
-                            var failed = false
-                            notificationController.sendNotification(
-                                recipients,
-                                ownerId,
-                                notification,
-                                onSuccess = {
-                                    savesDone++
-                                    if (savesDone == savesNeeded && !failed) {
-                                        isSending = false
-                                        var status = "Notification sent to $delivered entrant(s)."
-                                        val optedOut = recipients.size - delivered
-                                        if (optedOut > 0) status += " $optedOut turned notifications off."
-                                        sendStatus = status
-                                        notificationText = ""
-                                        selectedIds = emptySet()
-                                    }
-                                },
-                                onFailure = { error ->
-                                    if (!failed) {
-                                        failed = true
-                                        isSending = false
-                                        sendStatus = "Could not send the notification: ${error.message}"
-                                    }
-                                }
-                            )
+                // ------------------------------------------------ winners
+                if (isDrawn) {
+                    SectionCard("Winners") {
+                        if (!isLoading && winners.isEmpty()) {
+                            Text("No one joined the waitlist, so there are no winners.", color = MutedText)
+                        }
+                        winners.forEach { winner ->
+                            EntrantTableRow(winner.deviceId, winner.name.ifBlank { "No name given" }, highlight = true)
                         }
                     }
-                ) {
-                    Text(if (isSending) "Sending..." else "Send Notification")
                 }
-                if (sendStatus.isNotEmpty()) {
-                    Text(sendStatus)
+
+                // ------------------------------------------------ entrant list (US 02.09.01)
+                SectionCard("Entrant List", trailing = {
+                    if (entrants.size > 5) {
+                        Text(
+                            if (showAllEntrants) "Show less" else "View all ${entrants.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BrandOrangeDark,
+                            modifier = Modifier.clickable { showAllEntrants = !showAllEntrants }
+                        )
+                    }
+                }) {
+                    if (entrants.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = selectedIds.size == entrants.size,
+                                onCheckedChange = { checked ->
+                                    selectedIds = if (checked) entrants.map { it.deviceId }.toSet() else emptySet()
+                                },
+                                colors = CheckboxDefaults.colors(checkedColor = BrandOrange)
+                            )
+                            Text("ID", style = MaterialTheme.typography.labelSmall, color = MutedText, modifier = Modifier.width(110.dp))
+                            Text("Entrant", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                        }
+                        HorizontalDivider(color = CardBorder)
+                    }
+                    val shown = if (showAllEntrants) entrants else entrants.take(5)
+                    shown.forEach { entrant ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = entrant.deviceId in selectedIds,
+                                onCheckedChange = { checked ->
+                                    selectedIds = if (checked) selectedIds + entrant.deviceId else selectedIds - entrant.deviceId
+                                },
+                                colors = CheckboxDefaults.colors(checkedColor = BrandOrange)
+                            )
+                            EntrantCells(entrant.deviceId, entrant.name.ifBlank { "No name given" }, highlight = entrant.deviceId in current.winners)
+                        }
+                    }
+                    if (!isLoading && entrants.isEmpty()) {
+                        Text("No entrants have joined the waitlist yet.", color = MutedText)
+                    }
+                    if (entrants.isNotEmpty()) {
+                        Text(
+                            "Showing ${shown.size} of ${entrants.size} joined entrants · ${selectedIds.size} selected",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MutedText
+                        )
+                    }
+                }
+
+                // ------------------------------------------------ draw (US 02.05.01)
+                PrimaryButton(
+                    when {
+                        isDrawing -> "Drawing..."
+                        isDrawn -> "Winners Drawn"
+                        else -> "Run Automated Winner Draw"
+                    },
+                    { drawIfReady(current) },
+                    Modifier.fillMaxWidth(),
+                    enabled = !isDrawn && registrationEnded && !isDrawing
+                )
+                if (!isDrawn && !registrationEnded) {
+                    Text(
+                        "The draw runs automatically after registration ends on ${formatDateTime(current.registrationEndDate)}.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedText
+                    )
+                }
+
+                // ------------------------------------------------ broadcast (#43, US 02.10.01)
+                if (entrants.isNotEmpty()) {
+                    SectionCard("Broadcast Messaging Tool") {
+                        AppTextField(
+                            value = notificationText,
+                            onValueChange = { notificationText = it },
+                            label = "Message to selected entrants",
+                            placeholder = "Hello waitlist entrants, we will run the draw shortly...",
+                            singleLine = false,
+                            minLines = 3,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        PrimaryButton(
+                            if (isSending) "Sending..." else "Send Push Notification",
+                            {
+                                val chosenIds = selectedIds.toList()
+                                val errors = lotteryController.validateWaitlistMessage(current, notificationText, chosenIds)
+                                if (errors.isNotEmpty()) {
+                                    sendStatus = errors.joinToString("\n")
+                                } else {
+                                    isSending = true
+                                    sendStatus = ""
+                                    val notification = lotteryController.buildWaitlistNotification(
+                                        current, ownerId, chosenIds, notificationText, Date()
+                                    )
+                                    val recipients = entrants.filter { it.deviceId in selectedIds }
+                                    val delivered = recipients.count { it.notificationsEnabled }
+                                    // sendNotification calls onSuccess once per save: one for each entrant who allows
+                                    // notifications, one for the owner's sent copy, and one for the admin log.
+                                    val savesNeeded = delivered + 2
+                                    var savesDone = 0
+                                    var failed = false
+                                    notificationController.sendNotification(
+                                        recipients,
+                                        ownerId,
+                                        notification,
+                                        onSuccess = {
+                                            savesDone++
+                                            if (savesDone == savesNeeded && !failed) {
+                                                isSending = false
+                                                var status = "Notification sent to $delivered entrant(s)."
+                                                val optedOut = recipients.size - delivered
+                                                if (optedOut > 0) status += " $optedOut turned notifications off."
+                                                sendStatus = status
+                                                notificationText = ""
+                                                selectedIds = emptySet()
+                                            }
+                                        },
+                                        onFailure = { error ->
+                                            if (!failed) {
+                                                failed = true
+                                                isSending = false
+                                                sendStatus = "Could not send the notification: ${error.message}"
+                                            }
+                                        }
+                                    )
+                                }
+                            },
+                            Modifier.fillMaxWidth(),
+                            enabled = !isSending
+                        )
+                        if (sendStatus.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(sendStatus, style = MaterialTheme.typography.bodySmall, color = Charcoal)
+                        }
+                    }
+                }
+
+                // ------------------------------------------------ sent log (US 02.10.02)
+                AppCard(Modifier.fillMaxWidth()) {
+                    SentNotificationsSection(ownerId, current.id)
                 }
             }
-            SentNotificationsSection(ownerId, current.id)
         }
     }
 }
+
+/** One "ID | Entrant" row of the storyboard's entrant table. */
+@Composable
+private fun RowScope.EntrantCells(id: String, name: String, highlight: Boolean) {
+    Text(
+        id,
+        style = MaterialTheme.typography.labelSmall,
+        color = MutedText,
+        maxLines = 1,
+        modifier = Modifier.width(110.dp).padding(end = 8.dp)
+    )
+    Text(
+        name,
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = if (highlight) FontWeight.Bold else FontWeight.Normal,
+        modifier = Modifier.weight(1f)
+    )
+    if (highlight) StatusChip("Winner", SuccessGreenLight, SuccessGreen)
+}
+
+@Composable
+private fun ColumnScope.EntrantTableRow(id: String, name: String, highlight: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        EntrantCells(id, name, highlight)
+    }
+}
+

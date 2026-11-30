@@ -5,6 +5,8 @@ import com.example.campsitelotterysystem.db.WinnerDB
 import com.example.campsitelotterysystem.model.Campsite
 import com.example.campsitelotterysystem.model.Lottery
 import com.example.campsitelotterysystem.model.Reservation
+import com.example.campsitelotterysystem.db.FirestoreLotteryDB
+import com.example.campsitelotterysystem.db.FirestoreUserDB
 import java.util.Date
 
 /**
@@ -19,7 +21,8 @@ import java.util.Date
 class WinController(
     private val reservationController: ReservationController = ReservationController(),
     private val winnerDB: WinnerDB = FirestoreWinnerDB(),
-    private val rules: BookingRules = BookingRules()
+    private val rules: BookingRules = BookingRules(),
+    private val lotteryController: LotteryController = LotteryController(FirestoreLotteryDB(), FirestoreUserDB())
 ) {
     /** US 01.04.01 (#30): the dates the winner can still reserve for [campsite]. */
     fun loadBookableDates(
@@ -37,6 +40,11 @@ class WinController(
         guests: Int, rulesAccepted: Boolean,
         onSuccess: (Reservation) -> Unit, onInvalid: (List<String>) -> Unit, onFailure: (Exception) -> Unit
     ) {
+        val bookingProblems = lotteryController.validateBookingConfirmation(lottery, entrantId, Date())
+        if (bookingProblems.isNotEmpty()) {
+            onInvalid(bookingProblems)
+            return
+        }
         reservationController.getEntrantReservations(entrantId, onSuccess = { lists ->
             reservationController.getBookedDates(campsite.id, onSuccess = { booked ->
                 val bookable = rules.bookableDates(campsite, lottery, booked)

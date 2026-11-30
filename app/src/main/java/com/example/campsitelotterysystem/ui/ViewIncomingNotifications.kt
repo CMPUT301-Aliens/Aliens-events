@@ -57,7 +57,7 @@ import java.util.Date
 fun NotificationRow(notification : Notification,
                     bookLottery : (String) -> (Unit),
                     modifier : Modifier = Modifier,
-                    ) {
+) {
     var header by remember { mutableStateOf("Default Header") }
 
     if (notification.type == "won") {
@@ -209,5 +209,3 @@ fun ViewIncomingNotifications(userId : String, onBack : () -> (Unit)) {
         }
     }
 }
-
-
