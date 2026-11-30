@@ -5,6 +5,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.campsitelotterysystem.controller.ReservationController
@@ -19,8 +21,16 @@ fun ActiveReservationsScreen(
 ) {
     val controller = remember { ReservationController() }
 
-    var reservations by remember {
+    var activeReservations by remember {
         mutableStateOf<List<Reservation>>(emptyList())
+    }
+
+    var pastReservations by remember {
+        mutableStateOf<List<Reservation>>(emptyList())
+    }
+
+    var showingPast by rememberSaveable {
+        mutableStateOf(false)
     }
 
     var isLoading by remember { mutableStateOf(true) }
@@ -32,12 +42,11 @@ fun ActiveReservationsScreen(
 
         controller.getEntrantReservations(
             entrantId = userId,
-
-            onSuccess = { reservationLists ->
-                reservations = reservationLists.active
+            onSuccess = { lists ->
+                activeReservations = lists.active
+                pastReservations = lists.past
                 isLoading = false
             },
-
             onFailure = { error ->
                 errorMessage =
                     error.message ?: "Unable to load reservations."
@@ -50,40 +59,76 @@ fun ActiveReservationsScreen(
         loadReservations()
     }
 
+    val displayedReservations =
+        if (showingPast) pastReservations else activeReservations
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
     ) {
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            TextButton(onClick = onBack) {
-                Text("Back")
-            }
+        TextButton(onClick = onBack) {
+            Text("Back")
         }
 
         Text(
-            text = "My Active Reservations",
+            "My Reservations",
             style = MaterialTheme.typography.headlineMedium
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "View your upcoming and ongoing campsite bookings.",
+            "View your active and past campsite bookings.",
             style = MaterialTheme.typography.bodyMedium
         )
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (showingPast) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = { showingPast = false }
+                ) {
+                    Text("Active (${activeReservations.size})")
+                }
+
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = { showingPast = true }
+                ) {
+                    Text("Past (${pastReservations.size})")
+                }
+            } else {
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = { showingPast = false }
+                ) {
+                    Text("Active (${activeReservations.size})")
+                }
+
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = { showingPast = true }
+                ) {
+                    Text("Past (${pastReservations.size})")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         when {
             isLoading -> {
                 Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = androidx.compose.ui.Alignment.Center
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator()
                 }
@@ -92,7 +137,7 @@ fun ActiveReservationsScreen(
             errorMessage != null -> {
                 Column {
                     Text(
-                        text = errorMessage!!,
+                        errorMessage!!,
                         color = MaterialTheme.colorScheme.error
                     )
 
@@ -102,22 +147,28 @@ fun ActiveReservationsScreen(
                 }
             }
 
-            reservations.isEmpty() -> {
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+            displayedReservations.isEmpty() -> {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(20.dp)
                     ) {
                         Text(
-                            text = "No Active Reservations",
+                            if (showingPast) {
+                                "No Past Reservations"
+                            } else {
+                                "No Active Reservations"
+                            },
                             style = MaterialTheme.typography.titleMedium
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "You don't have any active campsite reservations right now."
+                            if (showingPast) {
+                                "Your completed campsite reservations will appear here."
+                            } else {
+                                "You don't have any active campsite reservations right now."
+                            }
                         )
                     }
                 }
@@ -125,23 +176,26 @@ fun ActiveReservationsScreen(
 
             else -> {
                 Text(
-                    text = "${reservations.size} active reservation(s)",
+                    "${displayedReservations.size} ${
+                        if (showingPast) "past" else "active"
+                    } reservation(s)",
                     style = MaterialTheme.typography.titleMedium
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
                 LazyColumn(
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(
-                        items = reservations,
-                        key = { reservation ->
-                            reservation.id
-                        }
+                        items = displayedReservations,
+                        key = { it.id }
                     ) { reservation ->
-
-                        ReservationCard(reservation)
+                        ReservationCard(
+                            reservation = reservation,
+                            isPast = showingPast
+                        )
                     }
                 }
             }
@@ -151,51 +205,40 @@ fun ActiveReservationsScreen(
 
 @Composable
 private fun ReservationCard(
-    reservation: Reservation
+    reservation: Reservation,
+    isPast: Boolean
 ) {
     val dateFormat = remember {
         SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-
             Text(
-                text = reservation.campsiteName.ifBlank {
-                    "Campsite"
-                },
+                reservation.campsiteName.ifBlank { "Campsite" },
                 style = MaterialTheme.typography.titleLarge
             )
 
             Text(
-                text = "Location: ${reservation.campsiteLocation.ifBlank { "Not available" }}"
+                "Location: ${
+                    reservation.campsiteLocation.ifBlank {
+                        "Not available"
+                    }
+                }"
             )
 
             HorizontalDivider()
 
-            Text(
-                text = "Booking ID: ${reservation.id}"
-            )
+            Text("Booking ID: ${reservation.id}")
+            Text("Check-in: ${dateFormat.format(reservation.checkIn)}")
+            Text("Check-out: ${dateFormat.format(reservation.checkOut)}")
+            Text("Guests: ${reservation.numberOfGuests}")
 
             Text(
-                text = "Check-in: ${dateFormat.format(reservation.checkIn)}"
-            )
-
-            Text(
-                text = "Check-out: ${dateFormat.format(reservation.checkOut)}"
-            )
-
-            Text(
-                text = "Guests: ${reservation.numberOfGuests}"
-            )
-
-            Text(
-                text = "Total Cost: ${
+                "Total Cost: ${
                     String.format(
                         Locale.CANADA,
                         "$%.2f",
@@ -205,7 +248,7 @@ private fun ReservationCard(
             )
 
             Text(
-                text = "Status: Active",
+                if (isPast) "Status: Past" else "Status: Active",
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelLarge
             )
