@@ -115,7 +115,7 @@ fun AdminMenuScreen(
                 Column {
                     MenuListItem(
                         text = "Dashboard",
-                        isSelected = true,
+                        isSelected = false,
                         onClick = {
                             onNavigate(Intent(context, AdminDashboardActivity::class.java))
                         }
