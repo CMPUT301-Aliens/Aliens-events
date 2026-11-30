@@ -108,17 +108,10 @@ fun NotificationRow(notification : Notification,
 
 
 @Composable
-fun ViewIncomingNotifications(userId : String, onBack : () -> (Unit)) {
+fun ViewIncomingNotifications(userId : String, onBack : () -> (Unit), controller  : NotificationController = NotificationController(FirestoreNotificationDB() )) {
     var bookingError by remember { mutableStateOf("   ") }
 
 
-    val controller by remember {
-        mutableStateOf<NotificationController>(
-            NotificationController(
-                FirestoreNotificationDB()
-            )
-        )
-    }
 
     val incomingNotifications = remember { mutableStateListOf<Notification>() }
     var failureReadingNotifications by remember { mutableStateOf(false) }
