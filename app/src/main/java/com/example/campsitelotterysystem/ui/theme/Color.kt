@@ -20,6 +20,8 @@ val SuccessGreenLight = Color(0xFFDFF3E6) // "Confirmed" / "Completed" chips
 val DangerRed = Color(0xFFEE827C)         // delete / remove / ban / decline
 val DangerRedLight = Color(0xFFFCE3E1)    // "Cancelled" chips
 val BlockedGrey = Color(0xFFE6E2DA)       // blocked calendar days
+val CampsiteOrange = Color(0xFFF5954B)
+val CampsiteOrangeDark = Color(0xFFD87830)
 
 // Old template colours, kept so any file that still imports them compiles.
 val Purple80 = BrandOrangeLight

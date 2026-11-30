@@ -44,7 +44,8 @@ class AdminDashboardActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CampsiteLotterySystemTheme {
-                AdminHome()
+                // AdminMenuActivity can open a specific screen with START_SCREEN ("DASHBOARD", "LOGS", ...).
+                AdminHome(startScreen = intent.getStringExtra("START_SCREEN"))
             }
         }
     }
@@ -56,10 +57,21 @@ private enum class AdminScreen(val label: String) {
     LOGS("Audit & Logs")
 }
 
-/** Holds the admin side menu and shows the screen picked in it. */
+/**
+ * Holds the admin side menu and shows the screen picked in it.
+ * @param startScreen optional START_SCREEN value: "DASHBOARD", "LOGS", or "MEDIA" / "IMAGES" / "GALLERY"
+ */
 @Composable
-fun AdminHome() {
-    var current by remember { mutableStateOf(AdminScreen.DASHBOARD) }
+fun AdminHome(startScreen: String? = null) {
+    var current by remember {
+        mutableStateOf(
+            when (startScreen?.uppercase()) {
+                "LOGS" -> AdminScreen.LOGS
+                "MEDIA", "IMAGES", "GALLERY" -> AdminScreen.MEDIA
+                else -> AdminScreen.DASHBOARD
+            }
+        )
+    }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val openMenu: () -> Unit = { scope.launch { drawerState.open() } }
