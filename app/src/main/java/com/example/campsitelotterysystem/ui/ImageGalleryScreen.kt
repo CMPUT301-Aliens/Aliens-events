@@ -3,54 +3,44 @@ package com.example.campsitelotterysystem.ui
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.campsitelotterysystem.controller.ImageController
 import com.example.campsitelotterysystem.db.FirestoreImageDB
 import com.example.campsitelotterysystem.model.UploadedImage
+import com.example.campsitelotterysystem.ui.components.*
+import com.example.campsitelotterysystem.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URL
 
 /**
- * Purpose: Displays a grid of all uploaded image, metadata and a delete button.
- * Role: Compose layout for gallery
- * Outstanding Issues: None
+ * Purpose : "Media Moderation" (US 03.06.01): a grid of every uploaded image with uploader
+ *           info and a "Delete Image" button, plus the "Delete image?" pop-up.
+ * Role : Compose layout for the gallery. Shown from the admin menu, or on its own in
+ *        ImageGalleryActivity.
+ * Outstanding Issues : The storyboard shows the uploader's name and role; only the uploader ID is stored.
  */
 
-val DeleteButtonColor = Color(0xFFEE827C)
+val DeleteButtonColor = DangerRed
 
 @Composable
 fun ImageGalleryScreen(
-    controller: ImageController = remember { ImageController(FirestoreImageDB()) }
+    controller: ImageController = remember { ImageController(FirestoreImageDB()) },
+    onMenu: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null
 ) {
     var images by remember { mutableStateOf<List<UploadedImage>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -69,84 +59,51 @@ fun ImageGalleryScreen(
         )
     }
 
-    if (isLoading) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
-    } else if (images.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No images found")
-        }
-    } else {
-        Box(modifier = Modifier.fillMaxSize()) {
-            LazyVerticalGrid(
+    AppPage(
+        title = "Media Moderation",
+        subtitle = "Review and remove uploaded images",
+        onMenu = if (onBack == null) onMenu else null,
+        onBack = onBack
+    ) {
+        when {
+            isLoading -> LoadingRow()
+            images.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("No images found", color = MutedText) }
+            else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize().padding(8.dp)
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(images, key = { it.id }) { image ->
-                    ImageItemCard(
-                        image = image,
-                        onDeleteClick = { imageToDelete = image }
-                    )
+                    ImageItemCard(image = image, onDeleteClick = { imageToDelete = image })
                 }
             }
         }
     }
 
     // confirmation pop up
-    if (imageToDelete != null) {
-        val targetImage = imageToDelete!!
-        AlertDialog(
-            onDismissRequest = {
-                if (!isDeleting) imageToDelete = null
-            },
-            title = {
-                Text(
-                    text = "Delete image?",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text("This removes the photo from the app. This can't be undone.")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        isDeleting = true
-                        controller.removeImage(
-                            image = targetImage,
-                            onSuccess = {
-                                images = images.filter { it.id != targetImage.id }
-                                isDeleting = false
-                                imageToDelete = null
-                            },
-                            onFailure = {
-                                isDeleting = false
-                                imageToDelete = null
-                            }
-                        )
+    imageToDelete?.let { targetImage ->
+        ConfirmDangerDialog(
+            title = "Delete image?",
+            text = "This removes the photo from the app. This can't be undone.",
+            confirmLabel = "Delete Image",
+            busy = isDeleting,
+            onDismiss = { imageToDelete = null },
+            onConfirm = {
+                isDeleting = true
+                controller.removeImage(
+                    image = targetImage,
+                    onSuccess = {
+                        images = images.filter { it.id != targetImage.id }
+                        isDeleting = false
+                        imageToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = DeleteButtonColor),
-                    enabled = !isDeleting
-                ) {
-                    if (isDeleting) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.height(16.dp)
-                        )
-                    } else {
-                        Text("Delete Image")
+                    onFailure = {
+                        isDeleting = false
+                        imageToDelete = null
                     }
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { imageToDelete = null },
-                    enabled = !isDeleting
-                ) {
-                    Text("Cancel")
-                }
+                )
             }
         )
     }
@@ -175,45 +132,28 @@ fun ImageItemCard(
         }
     }
 
-    Card(
-        modifier = Modifier
+    AppCard(Modifier.fillMaxWidth(), contentPadding = 8.dp) {
+        val imageModifier = Modifier
             .fillMaxWidth()
-            .padding(8.dp)
-    ) {
-        Column(modifier = Modifier.padding(8.dp)) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap!!.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(120.dp),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(120.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("No Image")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("Image ID: ${image.id}")
-            Text("Uploader ID: ${image.uploaderId}")
-            Text("Timestamp: ${image.timestamp}")
-
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = onDeleteClick,
-                colors = ButtonDefaults.buttonColors(containerColor = DeleteButtonColor),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Delete Image")
+            .height(120.dp)
+            .clip(RoundedCornerShape(8.dp))
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = null,
+                modifier = imageModifier,
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Box(imageModifier.background(BlockedGrey), contentAlignment = Alignment.Center) {
+                Text("No Image", color = MutedText, style = MaterialTheme.typography.bodySmall)
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Text(image.uploaderId, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text("Image · ${image.id}", style = MaterialTheme.typography.labelSmall, color = MutedText, maxLines = 1)
+        Text(formatLogTime(image.timestamp), style = MaterialTheme.typography.labelSmall, color = MutedText, maxLines = 1)
+        Spacer(Modifier.height(8.dp))
+        DangerButton("Delete Image", onDeleteClick, Modifier.fillMaxWidth().height(36.dp))
     }
 }

@@ -1,49 +1,40 @@
 package com.example.campsitelotterysystem.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.campsitelotterysystem.model.Campsite
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import com.example.campsitelotterysystem.controller.LotteryController
 import com.example.campsitelotterysystem.db.FirestoreLotteryDB
 import com.example.campsitelotterysystem.db.FirestoreUserDB
-import com.example.campsitelotterysystem.db.LotteryDB
+import com.example.campsitelotterysystem.model.Campsite
 import com.example.campsitelotterysystem.model.Lottery
-import com.example.campsitelotterysystem.model.User
+import com.example.campsitelotterysystem.ui.components.*
+import com.example.campsitelotterysystem.ui.theme.*
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
 /**
- * Purpose : Displays details regarding campsite lottery, and if running allows enrolment.
- * Role : Opened from CampsiteDetailsScreen.kt and interacts with lottery controller
- * Outstanding issues : Confirmation pop-up is not implemented. Code is a bit unorganized.
+ * Purpose : Page 2 of the campsite details (US 01.01.06, 01.02.01, 01.13.01): the "Lottery Information"
+ *           card with the time left and waitlist size, and the Join / Leave Waiting List button.
+ *           Anything passed in [extraContent] (the reviews and rating form) is shown below it.
+ * Role : Opened from CampsiteDetailsScreen.kt and interacts with lottery controller.
+ * Outstanding issues : Confirmation pop-up is not implemented.
  */
-
 
 //The following function is adapted from Anthropic, Claude,
 //"have kotlin date() object. how to get string representation of how many days/hours/minutes date is in future",
 //11/25/2026
-fun getTimeUntilLotteryEnd(endDate: Date?) : String {
-    if (endDate == null) {return "Error!"}
+fun getTimeUntilLotteryEnd(endDate: Date?): String {
+    if (endDate == null) {
+        return "Error!"
+    }
     val diffMs = endDate.time - System.currentTimeMillis()
     if (diffMs <= 0) return "the past"
 
@@ -59,187 +50,180 @@ fun getTimeUntilLotteryEnd(endDate: Date?) : String {
     }
     if (minutes.toInt() > 0) {
         return (minutes.toString() + " Minute(s)")
-    }
-    else (return "<1 Minute!!")
-
+    } else return "<1 Minute!!"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CampsiteDetailsScreen2(
-    userId : String,
+    userId: String,
     campsite: Campsite,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    extraContent: @Composable ColumnScope.() -> Unit = {}
 ) {
     val lotteryController = remember { LotteryController(FirestoreLotteryDB(), FirestoreUserDB()) }
 
+    BackHandler { onBack() }
 
+    var lottery by remember { mutableStateOf<Lottery?>(null) }
+    var errorMessage by remember { mutableStateOf("") }
+    // set to true if any error occurs such that lottery loads but button cannot determine correct state
+    var buttonError by remember { mutableStateOf(false) }
+    var isEnrolled by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(true) }
+    var bannerText by remember { mutableStateOf("") }
+    var isBannerGreen by remember { mutableStateOf(true) }
 
-    BackHandler {
-        onBack()
+    fun updateBanner(text: String, bannerIsGreen: Boolean) {
+        bannerText = text
+        isBannerGreen = bannerIsGreen
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text("Lottery Information")
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "Go back"
-                        )
-                    }
-                }
+    fun refreshLottery(id: String) {
+        lotteryController.getLotteryById(
+            lotteryId = id,
+            onSuccess = { updatedLottery -> lottery = updatedLottery },
+            onFailure = {
+                errorMessage = "Could not load lottery. Please go back"
+                lottery = null
+            }
+        )
+    }
+
+    LaunchedEffect(campsite.id) {
+        lotteryController.getLotteryForCampsite(
+            campsiteId = campsite.id,
+            onSuccess = { campsiteLottery ->
+                lottery = campsiteLottery
+                isLoading = false
+            },
+            onFailure = {
+                errorMessage = "Could not load lottery. Please go back"
+                isLoading = false
+            }
+        )
+        if (errorMessage == "") {
+            lotteryController.getLotteriesWithUserInWaitlist(
+                userId = userId,
+                onSuccess = { usersLotteries -> isEnrolled = (lottery in usersLotteries) },
+                onFailure = { buttonError = true }
             )
         }
-    ) { padding ->
+    }
 
+    AppPage(
+        title = campsite.name,
+        subtitle = "Lottery information, ratings & reviews",
+        onBack = onBack
+    ) {
         Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp)
+                .navigationBarsPadding()
+                .imePadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            var lottery by remember {mutableStateOf<Lottery?>(null)}
-            var errorMessage by remember {mutableStateOf<String>("")}
-            var buttonError by remember {mutableStateOf<Boolean>(false)} //set to true if any error occurs such that lottery loads but button cannot determine correct state
-            var isEnrolled by remember {mutableStateOf<Boolean>(false)}
-            var isLoading by remember { mutableStateOf<Boolean>(true) }
+            val current = lottery
+            val timeLeft = getTimeUntilLotteryEnd(current?.registrationEndDate)
 
-            var bannerText by remember {mutableStateOf<String>(" ")}
-            var isBannerGreen by remember { mutableStateOf<Boolean>(true) }
-
-            fun updateBanner(text : String, bannerIsGreen : Boolean) {
-                bannerText = text
-                isBannerGreen = bannerIsGreen
-
-            }
-
-            LaunchedEffect(campsite.id) {
-                lotteryController.getLotteryForCampsite(
-                    campsiteId = campsite.id,
-                    onSuccess = { campsiteLottery -> lottery = campsiteLottery
-                                isLoading = false},
-                    onFailure = { errorMessage = "Could not load lottery. Please go back"
-                        isLoading = false
-                    }
-                )
-                if (errorMessage == "") {
-                    lotteryController.getLotteriesWithUserInWaitlist(
-                        userId = userId,
-                        onSuccess = {usersLotteries -> isEnrolled = (lottery in usersLotteries)},
-                        onFailure = { buttonError = true})}
-
+            SectionCard("Lottery Information", trailing = {
+                when {
+                    isLoading -> {}
+                    current == null -> StatusChip("No lottery", BlockedGrey, MutedText)
+                    timeLeft == "the past" -> StatusChip("Registration closed", BlockedGrey, MutedText)
+                    else -> StatusChip("$timeLeft left")
                 }
+            }) {
+                when {
+                    isLoading -> LoadingRow()
 
-
-            if (isLoading) { Text("Loading...")}
-
-            else if (lottery == null) {
-                if (errorMessage != "") {
-                Text("Error: " + errorMessage)}
-                else {
-                    Text("This campsite does not currently have an open lottery.")
-                }
-            }
-            else if (getTimeUntilLotteryEnd(lottery?.registrationEndDate) == "the past") {
-                Text("The most recent lottery for this campsite has closed.")
-            }
-
-
-            else {
-
-
-                    Text(bannerText,
-                        color = if (isBannerGreen) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.error
+                    current == null -> Text(
+                        if (errorMessage != "") "Error: $errorMessage"
+                        else "This campsite does not currently have an open lottery.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedText
                     )
 
+                    timeLeft == "the past" -> Text(
+                        "The most recent lottery for this campsite has closed.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedText
+                    )
 
-
-
-                //display info
-
-                Text("Lottery Information:")
-                Text("Registration period ends in - ${getTimeUntilLotteryEnd(lottery?.registrationEndDate)}")
-                if (lottery!!.waitlistCapacity == null) {
-                    Text("Current Waitlist -  ${lottery?.waitingList?.size ?: "Error!"}")
-                }
-                else {
-                    Text("Current Waitlist -  ${lottery?.waitingList?.size ?: "Error!"} / ${lottery?.waitlistCapacity ?: "Error!"}")
-                }
-
-
-
-
-
-                //join button
-                if (!buttonError and !isEnrolled) {
-
-
-
-                    Button(onClick = {
-                        //attempt to join lottery
-                        lotteryController.joinWaitingList(userId,
-                            lottery!!,
-                            onSuccess = {
-                                updateBanner("Successfully enrolled!", true)
-                                isEnrolled = true
-
-                            },
-                            onInvalid = {reason -> updateBanner(text = reason, bannerIsGreen = false)},
-                            onFailure = {
-                                buttonError = true
-                                updateBanner("Enrolment failed.", false)}
+                    else -> {
+                        InfoRow("Registration ends in", timeLeft)
+                        InfoRow(
+                            "Current waitlist",
+                            if (current.waitlistCapacity == null) "${current.waitingList.size} people"
+                            else "${current.waitingList.size} / ${current.waitlistCapacity} people"
                         )
-                        lotteryController.getLotteryById(lotteryId = lottery!!.id,
-                            onSuccess = {updatedLottery -> lottery = updatedLottery},
-                            onFailure = {errorMessage = "Could not load lottery. Please go back"
-                                lottery = null})
-
-                    }) {
-                        Text("Join Lottery")
-                    }}
-
-                //LEAVE BUTTON
-                if (!buttonError and isEnrolled) {
-
-
-                    Button(onClick = {
-                        //attempt to leave lottery
-                        lotteryController.leaveWaitingList(userId,
-                            lottery!!,
-                            onSuccess = {
-                                updateBanner(text = "Successfully unenrolled!", bannerIsGreen = true)
-                                isEnrolled = false
-                            },
-                            onFailure = {
-                                buttonError = true
-                                updateBanner("Unenrolment failed.", false)}
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Join the wait list. You will receive a notification if you are selected in the lottery.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText
                         )
-                        lotteryController.getLotteryById(lotteryId = lottery!!.id,
-                            onSuccess = {updatedLottery -> lottery = updatedLottery},
-                            onFailure = {errorMessage = "Could not load lottery. Please go back"
-                                lottery = null})
 
-                    })
+                        if (bannerText.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            if (isBannerGreen) StatusChip(bannerText, SuccessGreenLight, SuccessGreen)
+                            else StatusChip(bannerText, DangerRedLight, DangerRed)
+                        }
+                        Spacer(Modifier.height(10.dp))
 
-                    {
-                        Text("Leave Lottery")
-                    }}
-                if (buttonError) {
-                    Text("Sorry, an error occurred regarding your registration status. Please return to the prior page and again.")
+                        // JOIN BUTTON
+                        if (!buttonError && !isEnrolled) {
+                            PrimaryButton("Join Waiting List", {
+                                lotteryController.joinWaitingList(
+                                    userId,
+                                    current,
+                                    onSuccess = {
+                                        updateBanner("Successfully enrolled!", true)
+                                        isEnrolled = true
+                                    },
+                                    onInvalid = { reason -> updateBanner(text = reason, bannerIsGreen = false) },
+                                    onFailure = {
+                                        buttonError = true
+                                        updateBanner("Enrolment failed.", false)
+                                    }
+                                )
+                                refreshLottery(current.id)
+                            }, Modifier.fillMaxWidth())
+                        }
+
+                        // LEAVE BUTTON
+                        if (!buttonError && isEnrolled) {
+                            DangerOutlineButton("Leave Waiting List", {
+                                lotteryController.leaveWaitingList(
+                                    userId,
+                                    current,
+                                    onSuccess = {
+                                        updateBanner(text = "Successfully unenrolled!", bannerIsGreen = true)
+                                        isEnrolled = false
+                                    },
+                                    onFailure = {
+                                        buttonError = true
+                                        updateBanner("Unenrolment failed.", false)
+                                    }
+                                )
+                                refreshLottery(current.id)
+                            }, Modifier.fillMaxWidth())
+                        }
+
+                        if (buttonError) {
+                            Text(
+                                "Sorry, an error occurred regarding your registration status. Please return to the prior page and try again.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
-
-
-
-
-
             }
+
+            extraContent()
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
-
