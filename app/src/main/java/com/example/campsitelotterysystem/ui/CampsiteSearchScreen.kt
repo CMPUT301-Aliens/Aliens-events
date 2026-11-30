@@ -115,6 +115,7 @@ fun CampsiteSearchScreen(
                     add(DrawerItem("Explore / Search", { closeMenu() }, selected = true))
                     add(DrawerItem("Waitlists", { closeMenu(onOpenWaitlists) }))
                     if (onOpenBookings != null) add(DrawerItem("Bookings", { closeMenu(onOpenBookings) }))
+                    add(DrawerItem("Notifications", { closeMenu(onOpenNotifications) }))
                     add(DrawerItem("Profile", { closeMenu(onOpenProfile) }))
                 }
             )
