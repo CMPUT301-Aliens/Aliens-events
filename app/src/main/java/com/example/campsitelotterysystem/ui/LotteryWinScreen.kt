@@ -29,10 +29,13 @@ import java.util.Date
  *           #30 US 01.04.01 shows the dates still available to reserve.
  *           #31 US 01.04.02 lets the winner choose a campsite and dates, and agree to the rules.
  *           #52 US 01.04.03 lets the winner decline, after a confirmation.
- * Role : Loads the lottery's campsites and bookable dates, then calls ReservationController.
- *        Opened from the waitlists screen with the Lottery the entrant won.
- * Outstanding issues : Dates are chips, not a month calendar. The rules checkbox wording belongs
- *                      to #42. onReserved should open the confirmation screen (#53).
+ * Role : Loads the lottery's campsites and bookable dates, then calls WinController. Confirm is
+ *        disabled outside the booking period (#18). After a reservation, onReserved receives the
+ *        saved Reservation, and the caller opens ReservationConfirmationDialog (#53).
+ *        Opened from the waitlists menu item with the Lottery the entrant won.
+ * Outstanding issues : Dates are chips, not a month calendar, and a stay must be consecutive
+ *                      nights. Only the first won lottery opens until the waitlists screen
+ *                      (#59/#60) lists them all. The rules checkbox wording belongs to #42.
  */
 @Composable
 fun LotteryWinScreen(
@@ -125,7 +128,7 @@ fun LotteryWinScreen(
             OutlinedTextField(guests, { guests = it.filter(Char::isDigit) },
                 label = { Text("Number of guests") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
-            // #42 is Harnoor's story; the checkbox sets Reservation.rulesAccepted
+            // #42
             Text("Rules & Guidelines", style = MaterialTheme.typography.titleMedium)
             Text(camp.rulesAndPolicy.ifBlank { "No rules provided." }, style = MaterialTheme.typography.bodySmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -137,7 +140,7 @@ fun LotteryWinScreen(
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
         Button(
-            enabled = selected != null,
+            enabled = selected != null && bookingOpen,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 val c = selected ?: return@Button
