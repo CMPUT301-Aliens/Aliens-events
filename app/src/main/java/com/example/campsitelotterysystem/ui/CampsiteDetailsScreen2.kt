@@ -32,6 +32,8 @@ import com.example.campsitelotterysystem.model.User
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
+
+
 /**
  * Purpose : Displays details regarding campsite lottery, and if running allows enrolment.
  * Role : Opened from CampsiteDetailsScreen.kt and interacts with lottery controller

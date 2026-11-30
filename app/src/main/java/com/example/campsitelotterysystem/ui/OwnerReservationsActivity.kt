@@ -167,6 +167,10 @@ fun OwnerReservationsScreen(campsiteId : String ?, ownerId: String, refreshKey: 
             bookedDays = reservationController.bookedDays(lists.active + lists.past),
             openDays = campsite?.availableDates?: emptyList()
         )
+        if (!isLoading && lists.active.isEmpty() && lists.past.isEmpty()){
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("No dates are booked for this campsite yet.")
+        }
         Spacer(modifier = Modifier.height(16.dp))
 
         val tabs = listOf(
