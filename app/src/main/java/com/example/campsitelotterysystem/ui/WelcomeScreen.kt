@@ -68,7 +68,9 @@ fun WelcomeScreen(
         isUpdatingRole = true
         errorMessage = null
 
-        val updated = user.copy(role = role)
+        // US #50: Preserve admin role if the user is already an admin so role switching doesn't weaken admin permissions
+        val targetRole = if (user.role == "admin") "admin" else role
+        val updated = user.copy(role = targetRole)
         userDB.updateProfile(
             user = updated,
             onSuccess = {

@@ -45,10 +45,24 @@ import android.widget.Toast
 import com.example.campsitelotterysystem.ui.ViewIncomingNotifications
 
 /** Which screen is showing. Waitlists and Bookings are not built yet. */
-private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WAITLISTS, NOTIFICATIONS }
+private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WAITLISTS, NOTIFICATIONS, WIN }
 class MainActivity : ComponentActivity() {
+
+    private var screenState by mutableStateOf<AppScreen?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("START_AS_ENTRANT", false)) {
+            screenState = AppScreen.SEARCH
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra("START_AS_ENTRANT", false)) {
+            screenState = AppScreen.SEARCH
+        }
 
         // Get the current device ID
         val deviceId = getCurrentUserId(this)
@@ -75,11 +89,18 @@ class MainActivity : ComponentActivity() {
             }
 
             CampsiteLotterySystemTheme {
-//                var screen by rememberSaveable { mutableStateOf(AppScreen.SEARCH) }
-                var screen by rememberSaveable { mutableStateOf(AppScreen.WELCOME) }
+                val defaultScreen = if (intent.getBooleanExtra("START_AS_ENTRANT", false)) AppScreen.SEARCH else AppScreen.WELCOME
+                var screen by rememberSaveable { mutableStateOf(defaultScreen) }
+
+                screenState?.let {
+                    screen = it
+                    screenState = null
+                }
+
                 // Campsite isn't saveable, so this resets to search after a rotation.
                 var selectedCampsite by remember { mutableStateOf<Campsite?>(null) }
                 var winLottery by remember { mutableStateOf<com.example.campsitelotterysystem.model.Lottery?>(null) }
+                var finishedReservation by remember { mutableStateOf<com.example.campsitelotterysystem.model.Reservation?>(null) }
 
                 when (screen) {
                     AppScreen.WELCOME -> {
@@ -95,7 +116,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onSelectAdmin = { user ->
                                 currentUser = user
-                                startActivity(Intent(this@MainActivity, AdminDashboardActivity::class.java))
+                                startActivity(Intent(this@MainActivity, com.example.campsitelotterysystem.ui.AdminMenuActivity::class.java))
                             },
                             onOpenPolicy = {
                                 screen = AppScreen.POLICY
@@ -112,6 +133,15 @@ class MainActivity : ComponentActivity() {
                     AppScreen.SEARCH -> {
                         val campsite = selectedCampsite
                         if (campsite == null) {
+                            BackHandler {
+                                if (currentUser?.role == "admin") {
+                                    screen = AppScreen.WELCOME
+                                    startActivity(Intent(this@MainActivity, com.example.campsitelotterysystem.ui.AdminMenuActivity::class.java))
+                                } else {
+                                    screen = AppScreen.WELCOME
+                                }
+                            }
+
                             Box(Modifier.fillMaxSize().statusBarsPadding()) {
                                 CampsiteSearchScreen(
                                     controller = campsiteController,
@@ -266,6 +296,29 @@ class MainActivity : ComponentActivity() {
                  }
 
 
+                    AppScreen.WIN -> {
+                        BackHandler { winLottery = null; screen = AppScreen.SEARCH }
+                        winLottery?.let {
+                            com.example.campsitelotterysystem.ui.LotteryWinScreen(
+                                lottery = it,
+                                onBack = { winLottery = null; screen = AppScreen.SEARCH },
+                                onReserved = { res ->
+                                    winLottery = null
+                                    finishedReservation = res
+                                },
+                                onDeclined = { winLottery = null; screen = AppScreen.SEARCH }
+                            )
+                        }
+                        finishedReservation?.let { res ->
+                            com.example.campsitelotterysystem.ui.ReservationConfirmationDialog(
+                                reservation = res,
+                                onDone = {
+                                    finishedReservation = null
+                                    screen = AppScreen.SEARCH
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
