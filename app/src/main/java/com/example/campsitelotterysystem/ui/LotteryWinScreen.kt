@@ -46,6 +46,7 @@ fun LotteryWinScreen(
     val context = LocalContext.current
     val userId = remember { getCurrentUserId(context) }
     val rules = remember { BookingRules() }
+    val bookingOpen = lottery.isBookingOpen(Date())
 
     var campsites by remember { mutableStateOf<List<Campsite>>(emptyList()) }
     var selected by remember { mutableStateOf<Campsite?>(null) }

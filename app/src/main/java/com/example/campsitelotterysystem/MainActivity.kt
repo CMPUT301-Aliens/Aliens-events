@@ -40,6 +40,9 @@ import com.example.campsitelotterysystem.ui.OwnerDashboardActivity
 import com.example.campsitelotterysystem.ui.ProfileScreen
 import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
 import android.widget.Toast
+import com.example.campsitelotterysystem.model.Reservation
+import com.example.campsitelotterysystem.ui.ReservationConfirmationDialog
+import java.util.Collections.list
 
 /** Which screen is showing. Waitlists and Bookings are not built yet. */
 private enum class AppScreen { SEARCH, PROFILE, WIN }
@@ -76,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 // Campsite isn't saveable, so this resets to search after a rotation.
                 var selectedCampsite by remember { mutableStateOf<Campsite?>(null) }
                 var winLottery by remember { mutableStateOf<com.example.campsitelotterysystem.model.Lottery?>(null) }
+                var confirmedReservation by remember { mutableStateOf<Reservation?>(null) }
 
                 when (screen) {
                     AppScreen.SEARCH -> {
@@ -234,8 +238,18 @@ class MainActivity : ComponentActivity() {
                             com.example.campsitelotterysystem.ui.LotteryWinScreen(
                                 lottery = it,
                                 onBack = { winLottery = null; screen = AppScreen.SEARCH },
-                                onReserved = { winLottery = null; screen = AppScreen.SEARCH }, // #53 will open the confirmation screen
+                                onReserved = { confirmedReservation = it },   // Esther's dialog opens
                                 onDeclined = { winLottery = null; screen = AppScreen.SEARCH }
+                            )
+                        }
+                        confirmedReservation?.let { reservation ->
+                            ReservationConfirmationDialog(
+                                reservation = reservation,
+                                onDone = {
+                                    confirmedReservation = null
+                                    winLottery = null
+                                    screen = AppScreen.SEARCH
+                                }
                             )
                         }
                     }
