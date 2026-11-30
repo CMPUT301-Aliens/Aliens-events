@@ -1,6 +1,6 @@
 package com.example.campsitelotterysystem.ui
 
-import android.service.autofill.Validators.or
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -65,8 +66,15 @@ fun NotificationRow(notification : Notification,
         header = "Campsite Update"
     } else if (notification.type == "cancellation") {
         header = "Cancellation"
+        //The following else statement is adapted from Anthropic, Claude,
+        //'Kotlin code that upon receiving a string of form "abc_def" outputs string of the form "Abc Def"'
+        //11/30/2026
     } else {
-        header = notification.type
+        header = notification.type.split("_")
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { word ->
+                word.lowercase().replaceFirstChar { it.uppercase() }
+            }
     }
 
 
@@ -77,7 +85,7 @@ fun NotificationRow(notification : Notification,
             .padding(horizontal = 12.dp, vertical = 6.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row() {
+        Row {
             Text(header)
             Column(modifier = Modifier.weight(1f)) {
                 Text(notification.timestamp.toString())
@@ -95,17 +103,10 @@ fun NotificationRow(notification : Notification,
 
 
 @Composable
-fun ViewIncomingNotifications(userId : String) {
-
+fun ViewIncomingNotifications(userId : String, onBack : () -> (Unit)) {
     var bookingError by remember { mutableStateOf("   ") }
-    //normally i'd implement a more exhaustive error system
-    //but luckily theres like 2 places a read can fail
-    //and time constraints
-    Text(bookingError)
 
 
-
-    Text("View Incoming Notifications")
     val controller by remember {
         mutableStateOf<NotificationController>(
             NotificationController(
@@ -114,7 +115,7 @@ fun ViewIncomingNotifications(userId : String) {
         )
     }
 
-    var incomingNotifications = remember { mutableStateListOf<Notification>() }
+    val incomingNotifications = remember { mutableStateListOf<Notification>() }
     var failureReadingNotifications by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var bookingLottery by remember { mutableStateOf<Lottery?>(null) }
@@ -129,61 +130,78 @@ fun ViewIncomingNotifications(userId : String) {
         controller.getIncomingNotifications(
             recipient = User(deviceId = userId),
             onSuccess = { notifications ->
-                incomingNotifications =
-                    notifications as SnapshotStateList<Notification>
+                incomingNotifications.clear()
+                incomingNotifications.addAll(notifications)
+                loading = false
+
             },
             onFailure = {
                 failureReadingNotifications = true
+                loading = false
             }
         )
 
     }
 
-    if (bookingLottery == null) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 30.dp)) {
+        if (bookingLottery == null) {
 
-        if (failureReadingNotifications and !loading) {
-            Text("Sorry, we couldn't load your notifications")
-        }
-
+            Button(onClick = onBack) { Text("Go back") }
 
 
+            //normally i'd implement a more exhaustive error system
+            //but luckily theres only like 2 places a read can fail
+            //and time constraints
+            Text(bookingError)
 
 
-        if (!failureReadingNotifications) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
 
-            ) {
-                items(incomingNotifications, key = { it.id }) { item ->
-                    NotificationRow(
-                        notification = item,
-                        bookLottery = {
-                            lotteryController.getLotteryById(
-                                it,
-                                onSuccess = { lottery ->
-                                    bookingLottery = lottery; bookingError = "   "
-                                },
-                                onFailure = {
-                                    bookingError =
-                                        "Sorry, we couldn't load the lottery corresponding to this notification. Please try again."
-                                })
-                        }
-                    )
+            Text("View Incoming Notifications")
 
 
+            if (failureReadingNotifications and !loading) {
+                Text("Sorry, we couldn't load your notifications")
+            }
+
+
+
+
+
+            if (!failureReadingNotifications) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+
+                ) {
+                    items(incomingNotifications, key = { it.id }) { item ->
+                        NotificationRow(
+                            notification = item,
+                            bookLottery = {
+                                lotteryController.getLotteryById(
+                                    it,
+                                    onSuccess = { lottery ->
+                                        bookingLottery = lottery; bookingError = "   "
+                                    },
+                                    onFailure = {
+                                        bookingError =
+                                            "Sorry, we couldn't load the lottery corresponding to this notification. Please try again."
+                                    })
+                            }
+                        )
+
+
+                    }
                 }
             }
-        }
-    }
-    else {
-        LotteryWinScreen(
-            lottery = bookingLottery!!,
-            onBack = {bookingLottery = null},
-            onReserved = {bookingLottery = null; loading = true},
-            onDeclined = {bookingLottery = null; loading = true})
+        } else {
+            LotteryWinScreen(
+                lottery = bookingLottery!!,
+                onBack = { bookingLottery = null },
+                onReserved = { bookingLottery = null; loading = true },
+                onDeclined = { bookingLottery = null; loading = true })
 
+        }
     }
 }
 

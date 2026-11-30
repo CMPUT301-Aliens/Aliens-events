@@ -42,7 +42,8 @@ fun CampsiteSearchScreen(
     controller: CampsiteController,
     onCampsiteClick: (Campsite) -> Unit,
     onOpenProfile: () -> Unit = {},
-    onOpenWaitlists: () -> Unit = {}
+    onOpenWaitlists: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {}
 ) {
     var searchText by remember { mutableStateOf("") }
     var allCampsites by remember { mutableStateOf<List<Campsite>>(emptyList()) }
@@ -123,6 +124,9 @@ fun CampsiteSearchScreen(
                                 text = { Text("Profile") },
                                 onClick = { menuExpanded = false; onOpenProfile() }
                             )
+                            DropdownMenuItem(
+                                text = { Text("Notifications") },
+                                onClick = { menuExpanded = false; onOpenNotifications() })
                         }
                     }
                     Text(
