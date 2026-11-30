@@ -37,9 +37,14 @@ import com.journeyapps.barcodescanner.BarcodeEncoder
 /**
  * Purpose : "Share Campsite" screen (US 02.02.01): the campsite's promo QR code, its link,
  *           "Download Image" and "Share Link".
- * Role : Opened from the owner dashboard with EXTRA_CAMPSITE_ID. Asks CampsiteController for the
- *        QR data, draws the code with ZXing and saves or shares it.
+ * Role : Opened from the owner dashboard with EXTRA_CAMPSITE_ID. Asks CampsiteController to create the QR data the first time (generateQrCode), draws the code with ZXing, and saves or shares it.
+ * Outstanding issues : Download Image needs Android 10 or newer to save into pictures/ CampsiteLottery
+ * citation : QR example app, https://github.com/CoderBDK/QRCodeApp
+ *  *             ZXing Android Embedded (BarcodeEncoder), https://github.com/journeyapps/zxing-android-embedded
+ *  *             Written with help from Claude (Anthropic)
  */
+
+
 class QRCodeActivity : ComponentActivity() {
     companion object {
         const val EXTRA_CAMPSITE_ID = "campsiteId"
