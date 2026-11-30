@@ -45,11 +45,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Purpose : The owner's "Bookings & Availability" screen (US 02.06.01 calendar view,
+ * Purpose : The owner's "Bookings & Availability" screen (#36 booked dates , #37 active , #38 past , #39 cancelled, #40 rejected ;US 02.06.01 calendar view,
  *           US 02.07.01 - 02.07.03 past / cancelled history, US 02.08.01 reject / cancel,
  *           US 02.12.01 message guest).
- * Role : Loads the campsite and its reservations, shows a month calendar (booked / open / blocked),
- *        an "Active | Past | Cancelled" toggle and a card per reservation.
+ * Role : Opened from the owner dashboard with EXTRA_CAMPSITE_ID. Loads the campsite and its reservations, shows a month calendar (booked / open / blocked),
+ *        an "Active | Past | Cancelled" toggle and a card per reservation.Active reservations can be rejected (with a refunded) or the guest can be messaged through MessageActvity.
+ * Citations : https://developer.android.com/reference/java/util/Calendar.Builder
  */
 class OwnerReservationsActivity : ComponentActivity() {
     companion object {
