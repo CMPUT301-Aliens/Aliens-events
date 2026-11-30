@@ -5,28 +5,33 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -34,51 +39,33 @@ import com.example.campsitelotterysystem.controller.CampsiteController
 import com.example.campsitelotterysystem.db.FirestoreCampsiteDB
 import com.example.campsitelotterysystem.db.getCurrentUserId
 import com.example.campsitelotterysystem.model.Campsite
-import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
-import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Button
+import com.example.campsitelotterysystem.ui.components.*
+import com.example.campsitelotterysystem.ui.theme.*
 import com.google.firebase.firestore.GeoPoint
 import java.io.ByteArrayOutputStream
-import android.util.Base64
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDateRangePickerState
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import androidx.compose.material3.DateRangePicker
-
-
 
 /**
- * Purpose : one form for registering a new campsite , viewing a campsite details , and editing a campsite.
- * Role : no campsiteID = new campsite form  , with an ID = prefilled form to edit and update.
- * Design pattern : Dependency Injection the campsiteDB is passed in through the constructor (tests can use fake database).
- * Outstanding issues : available dates, upload photo to be done in final checkpoint
+ * Purpose : one form for registering a new campsite, viewing a campsite's details, and editing it
+ *           (US 02.01.01 - 02.01.04), laid out as the storyboard's two steps:
+ *           Step 1 "Campsite details" (name, description, price, occupancy, tags) and
+ *           Step 2 "Location, photos & policies" (location, coordinates, images, rules, dates).
+ * Role : no campsiteID = new campsite form, with an ID = prefilled form to view, edit and update.
+ * Design pattern : Dependency Injection, the campsiteDB is passed in through the constructor (tests can use fake database).
+ * Outstanding issues : The storyboard's tap-to-drop-a-pin map is entered as latitude / longitude.
  */
-
 class CampsiteEditActivity : ComponentActivity() {
     companion object {
-        // kep for passing a campsite ID into this screen
+        // key for passing a campsite ID into this screen
         const val EXTRA_CAMPSITE_ID = "campsiteID"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         val controller = CampsiteController(FirestoreCampsiteDB())
         val ownerId = getCurrentUserId(this)
@@ -86,7 +73,7 @@ class CampsiteEditActivity : ComponentActivity() {
 
         setContent {
             CampsiteLotterySystemTheme {
-                CampsiteEditScreen(controller, ownerId, campsiteId, onDone = {finish() })
+                CampsiteEditScreen(controller, ownerId, campsiteId, onDone = { finish() })
             }
         }
     }
@@ -95,13 +82,13 @@ class CampsiteEditActivity : ComponentActivity() {
 const val MAX_PROMO_IMAGES = 3
 
 /**
- * the campsite form . Empty for a new campsite ; filled and locked for an existing one.
+ * the campsite form. Empty for a new campsite; filled and locked for an existing one until "Edit".
  */
 @Composable
 fun CampsiteEditScreen(
     controller: CampsiteController,
     ownerId: String,
-    campsiteId : String?,
+    campsiteId: String?,
     onDone: () -> Unit
 ) {
     val context = LocalContext.current
@@ -116,19 +103,18 @@ fun CampsiteEditScreen(
     var rules by remember { mutableStateOf("") }
     var latitude by remember { mutableStateOf("") }
     var longitude by remember { mutableStateOf("") }
-    var images by remember { mutableStateOf<List<String>>(emptyList())}
-    var availableDates by remember { mutableStateOf<List<Date>>(emptyList())}
-
+    var images by remember { mutableStateOf<List<String>>(emptyList()) }
+    var availableDates by remember { mutableStateOf<List<Date>>(emptyList()) }
 
     var loaded by remember { mutableStateOf(Campsite()) }
     var editing by remember { mutableStateOf(isNew) }
     var errorText by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
+    var step by remember { mutableIntStateOf(1) }
 
-
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
-        uri -> if (uri != null) {
-            val encoded = imageUriToBase64(context , uri)
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val encoded = imageUriToBase64(context, uri)
             if (encoded != null) images = images + encoded
             else errorText = "Could not read that image."
         }
@@ -161,214 +147,242 @@ fun CampsiteEditScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Text(
-            text = if (isNew) "Create Campsite" else "Campsite Details",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Spacer(modifier = Modifier.height(16.dp))
+    fun resetToLoaded() {
+        name = loaded.name
+        location = loaded.location
+        description = loaded.description
+        maxOcc = loaded.maximumOccupancy.toString()
+        price = loaded.pricePerNight.toString()
+        tags = loaded.tags.joinToString(",")
+        rules = loaded.rulesAndPolicy
+        latitude = loaded.coordinates?.latitude?.toString() ?: ""
+        longitude = loaded.coordinates?.longitude?.toString() ?: ""
+        images = loaded.promotionalImages
+        availableDates = loaded.availableDates
+        errorText = ""
+        editing = false
+    }
 
-        OutlinedTextField(
-            value = name, onValueChange = { name = it },
-            label = { Text("Campsite name") }, enabled = editing, modifier = Modifier.fillMaxWidth()
+    fun save() {
+        isSaving = true
+        val campsite = loaded.copy(
+            name = name.trim(),
+            location = location.trim(),
+            description = description.trim(),
+            maximumOccupancy = maxOcc.toIntOrNull() ?: 0,
+            pricePerNight = price.toDoubleOrNull() ?: 0.0,
+            tags = tags.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+            rulesAndPolicy = rules.trim(),
+            averageRating = loaded.averageRating,
+            ratingCount = loaded.ratingCount,
+            coordinates = run {
+                val lat = latitude.toDoubleOrNull()
+                val lng = longitude.toDoubleOrNull()
+                if (lat != null && lng != null && lat in -90.0..90.0 && lng in -180.0..180.0) GeoPoint(lat, lng) else null
+            },
+            promotionalImages = images,
+            availableDates = availableDates,
         )
+        if (isNew) {
+            controller.registerCampsite(
+                campsite, ownerId,
+                onSuccess = {
+                    Toast.makeText(context, "Campsite registered", Toast.LENGTH_SHORT).show()
+                    onDone()
+                },
+                onInvalid = { errors -> errorText = errors.joinToString("\n"); isSaving = false },
+                onFailure = { errorText = "Could not save campsite."; isSaving = false }
+            )
+        } else {
+            controller.updateCampsite(
+                campsite,
+                onSuccess = {
+                    Toast.makeText(context, "Changes saved", Toast.LENGTH_SHORT).show()
+                    loaded = campsite
+                    errorText = ""
+                    editing = false
+                    isSaving = false
+                },
+                onInvalid = { errors -> errorText = errors.joinToString("\n"); isSaving = false },
+                onFailure = { errorText = "Could not save changes."; isSaving = false }
+            )
+        }
+    }
 
-        OutlinedTextField(
-            value = location, onValueChange = { location = it },
-            label = { Text("Location") }, enabled = editing, modifier = Modifier.fillMaxWidth()
-        )
+    BackHandler(enabled = step == 2) { step = 1 }
 
-        OutlinedTextField(
-            value = description,
-            onValueChange = { description = it },
-            label = { Text("Description & amenities") },
-            enabled = editing,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = price,
-            onValueChange = { price = it },
-            label = { Text("Price per Night ($)") },
-            enabled = editing,
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-        )
-
-        OutlinedTextField(
-            value = maxOcc,
-            onValueChange = { maxOcc = it },
-            label = { Text("Maximum occupancy") },
-            enabled = editing,
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-        )
-
-        OutlinedTextField(
-            value = tags,
-            onValueChange = { tags = it },
-            label = { Text("Tags (required, comma separated)") },
-            enabled = editing,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = rules,
-            onValueChange = { rules = it },
-            label = { Text("Rules & policies") },
-            enabled = editing,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = latitude,
-            onValueChange = { latitude = it },
-            label = { Text("Map Location : latitude") },
-            enabled = editing,
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-        )
-
-        OutlinedTextField(
-            value = longitude,
-            onValueChange = { longitude = it },
-            label = { Text("Map Location : longitude") },
-            enabled = editing,
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("Promotional images", style = MaterialTheme.typography.titleMedium)
-        if(images.isEmpty()) Text("No images yet.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            images.forEach {data ->
-                val bitmap = remember(data)  {base64ToBitmap(data)}
-                Column(horizontalAlignment = Alignment.CenterHorizontally){
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "Promotional Image",
-                            modifier = Modifier.size(96.dp),
-                            contentScale = ContentScale.Crop
-                        )
-                    }
-                    if (editing) {
-                        TextButton(onClick = {images = images - data }) {Text("Remove")}
-                    }
-                }
+    AppPage(
+        title = when {
+            isNew -> "Create Campsite"
+            editing -> "Edit Campsite"
+            else -> "Campsite Details"
+        },
+        subtitle = if (step == 1) "Set the essentials for your campsite listing" else "Location, photos & policies",
+        onBack = { if (step == 2) step = 1 else onDone() },
+        headerBottom = {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusChip("Create", if (isNew) Color.White else BrandOrangeLight.copy(alpha = 0.5f),
+                    if (isNew) BrandOrangeDark else Color.White)
+                StatusChip("Edit", if (!isNew) Color.White else BrandOrangeLight.copy(alpha = 0.5f),
+                    if (!isNew) BrandOrangeDark else Color.White)
             }
         }
-        if (editing && images.size< MAX_PROMO_IMAGES) {
-            OutlinedButton(onClick = {
-                pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }) {Text("Add image (${images.size}/$MAX_PROMO_IMAGES)")}
-        }
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+                .navigationBarsPadding()
+                .imePadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Step $step of 2", style = MaterialTheme.typography.titleMedium)
+                    Text(if (step == 1) "Campsite details" else "Location, photos & policies",
+                        style = MaterialTheme.typography.bodySmall, color = MutedText)
+                }
+            }
 
-        Spacer(modifier = Modifier.height(16.dp))
-        AvailableDatesField(availableDates, enabled = editing) {availableDates = it}
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        if (errorText.isNotEmpty()) {
-            Text(errorText, color = MaterialTheme.colorScheme.error)
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!editing) {
-                Button(onClick = { editing = true }) { Text("Edit") }
-                OutlinedButton(onClick = onDone) { Text("Back") }
+            if (step == 1) {
+                SectionCard("Campsite details") {
+                    AppTextField(name, { name = it }, "Campsite Name", Modifier.fillMaxWidth(), enabled = editing)
+                    Spacer(Modifier.height(8.dp))
+                    AppTextField(description, { description = it }, "Description & Amenities", Modifier.fillMaxWidth(),
+                        enabled = editing, singleLine = false, minLines = 3,
+                        placeholder = "Private campsite with cookhouse, picnic table, fire ring...")
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppTextField(price, { price = it }, "Nightly Price ($)", Modifier.weight(1f), enabled = editing,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        AppTextField(maxOcc, { maxOcc = it }, "Maximum Occupancy", Modifier.weight(1f), enabled = editing,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    AppTextField(tags, { tags = it }, "Category / Tags", Modifier.fillMaxWidth(), enabled = editing,
+                        placeholder = "Backcountry, Glamping, Pet friendly")
+                    Text("Separate tags with commas.", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                }
             } else {
-                Button(
-                    enabled = !isSaving,
-                    onClick = {
-                        isSaving = true
-                        val campsite = loaded.copy(
-                            name = name.trim(),
-                            location = location.trim(),
-                            description = description.trim(),
-                            maximumOccupancy = maxOcc.toIntOrNull() ?: 0,
-                            pricePerNight = price.toDoubleOrNull() ?: 0.0,
-                            tags = tags.split(",").map { it.trim() }.filter { it.isNotEmpty() },
-                            rulesAndPolicy = rules.trim(),
-                            averageRating = loaded.averageRating,
-                            ratingCount = loaded.ratingCount,
-                            coordinates = run {
-                                val latitude = latitude.toDoubleOrNull()
-                                val longitude = longitude.toDoubleOrNull()
-                                if (latitude != null && longitude != null && latitude in -90.0..90.0 && longitude in -180.0..180.0) GeoPoint(
-                                    latitude,
-                                    longitude
-                                ) else null
-                            },
-                            promotionalImages = images,
-                            availableDates = availableDates,
-                        )
-                        if (isNew) {
-                            controller.registerCampsite(
-                                campsite, ownerId,
-                                onSuccess = {
-                                    Toast.makeText(
-                                        context,
-                                        "Campsite registered",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    onDone()
-                                },
-                                onInvalid = { errors ->
-                                    errorText = errors.joinToString("\n"); isSaving = false
-                                },
-                                onFailure = {
-                                    errorText = "Could not save campsite."; isSaving = false
+                // ----------------------------------- geolocation
+                SectionCard("Geolocation Picker") {
+                    AppTextField(location, { location = it }, "Location", Modifier.fillMaxWidth(), enabled = editing,
+                        placeholder = "Banff, AB")
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppTextField(latitude, { latitude = it }, "Latitude", Modifier.weight(1f), enabled = editing,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        AppTextField(longitude, { longitude = it }, "Longitude", Modifier.weight(1f), enabled = editing,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    }
+                    Text("Used for the interactive map on your listing.", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                }
+
+                // ----------------------------------- images
+                SectionCard("Image Uploader", trailing = {
+                    Text("${images.size}/$MAX_PROMO_IMAGES", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                }) {
+                    if (images.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            images.forEach { data ->
+                                val bitmap = remember(data) { base64ToBitmap(data) }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (bitmap != null) {
+                                        Image(
+                                            bitmap = bitmap.asImageBitmap(),
+                                            contentDescription = "Promotional Image",
+                                            modifier = Modifier.size(90.dp).clip(RoundedCornerShape(8.dp)),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        CampsiteThumb(data, Modifier.size(90.dp))
+                                    }
+                                    if (editing) {
+                                        TextButton(onClick = { images = images - data }) { Text("Remove", color = DangerRed) }
+                                    }
                                 }
-                            )
-                        } else {
-                            controller.updateCampsite(
-                                campsite,
-                                onSuccess = {
-                                    Toast.makeText(context, "Changes saved", Toast.LENGTH_SHORT)
-                                        .show()
-                                    loaded = campsite
-                                    errorText = ""
-                                    editing = false
-                                    isSaving = false
-                                },
-                                onInvalid = { errors ->
-                                    errorText = errors.joinToString("\n"); isSaving = false
-                                },
-                                onFailure = {
-                                    errorText = "Could not save changes."; isSaving = false
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (editing && images.size < MAX_PROMO_IMAGES) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(FieldSurface)
+                                .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 }
+                                .padding(vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("Add photos here", style = MaterialTheme.typography.labelLarge)
+                            Text("Promotional campsite photos", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Browse files",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Charcoal,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(CardSurface)
+                                    .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
-                    }) {
-                    Text(if (isNew) "Publish Campsite" else "Update Campsite Details")
-                }
-                OutlinedButton(onClick = {
-                    if (isNew) {
-                        onDone()
-                    } else {
-                        name = loaded.name
-                        location = loaded.location
-                        description = loaded.description
-                        maxOcc = loaded.maximumOccupancy.toString()
-                        price = loaded.pricePerNight.toString()
-                        tags = loaded.tags.joinToString(",")
-                        rules = loaded.rulesAndPolicy
-                        latitude = loaded.coordinates?.latitude?.toString() ?: ""
-                        longitude = loaded.coordinates?.longitude?.toString() ?: ""
-                        images = loaded.promotionalImages
-                        availableDates = loaded.availableDates
-                        errorText = ""
-                        editing = false
+                    } else if (images.isEmpty()) {
+                        Text("No images yet.", color = MutedText)
                     }
-                }) { Text("Cancel") }
+                }
+
+                // ----------------------------------- rules
+                SectionCard("Rules & Policies") {
+                    AppTextField(rules, { rules = it }, "Rules & Policies", Modifier.fillMaxWidth(), enabled = editing,
+                        singleLine = false, minLines = 3,
+                        placeholder = "Quiet hours 10 PM-7 AM. Check-in after 3 PM. Cancellation allowed up to 7 days before arrival.")
+                }
+
+                // ----------------------------------- available dates
+                SectionCard("Available Dates") {
+                    AvailableDatesField(availableDates, enabled = editing) { availableDates = it }
+                }
+            }
+
+            if (errorText.isNotEmpty()) {
+                Text(errorText, color = MaterialTheme.colorScheme.error)
+            }
+
+            // ----------------------------------- buttons
+            if (!editing) {
+                if (step == 1) {
+                    PrimaryButton("Continue to Step 2", { step = 2 }, Modifier.fillMaxWidth())
+                } else {
+                    OutlineOrangeButton("Back to Step 1", { step = 1 }, Modifier.fillMaxWidth())
+                }
+                DarkButton("Edit Campsite", { editing = true }, Modifier.fillMaxWidth())
+                OutlineOrangeButton("Back", onDone, Modifier.fillMaxWidth())
+            } else if (step == 1) {
+                PrimaryButton("Continue to Step 2", { step = 2 }, Modifier.fillMaxWidth())
+                Text("You can review and publish on the next step.",
+                    style = MaterialTheme.typography.labelSmall, color = MutedText,
+                    modifier = Modifier.align(Alignment.CenterHorizontally))
+                OutlineOrangeButton("Cancel", { if (isNew) onDone() else resetToLoaded() }, Modifier.fillMaxWidth())
+            } else {
+                Text("Create: publish · Edit: update details",
+                    style = MaterialTheme.typography.labelSmall, color = MutedText)
+                OutlineOrangeButton("Back to Step 1", { step = 1 }, Modifier.fillMaxWidth())
+                if (isNew) {
+                    PrimaryButton(if (isSaving) "Publishing..." else "Publish Campsite", { save() },
+                        Modifier.fillMaxWidth(), enabled = !isSaving)
+                } else {
+                    PrimaryButton(if (isSaving) "Saving..." else "Update Campsite Details", { save() },
+                        Modifier.fillMaxWidth(), enabled = !isSaving)
+                }
+                OutlineOrangeButton("Cancel", { if (isNew) onDone() else { resetToLoaded(); step = 1 } }, Modifier.fillMaxWidth())
             }
         }
     }
@@ -376,73 +390,69 @@ fun CampsiteEditScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AvailableDatesField(dates : List<Date>, enabled : Boolean, onDatesChange: (List<Date>) -> Unit) {
-    var showPicker by remember {mutableStateOf(false)}
+fun AvailableDatesField(dates: List<Date>, enabled: Boolean, onDatesChange: (List<Date>) -> Unit) {
+    var showPicker by remember { mutableStateOf(false) }
     val rangeState = rememberDateRangePickerState()
-    val dateFormat = SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault() )
-    var removing by remember {mutableStateOf(false)}
+    val dateFormat = SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault())
+    var removing by remember { mutableStateOf(false) }
 
     Column {
-        Text("Available Dates", style = MaterialTheme.typography.titleMedium)
-        if (dates.isEmpty()) Text("No available dates yet.")
-        dates.sorted().forEach {date ->
+        if (dates.isEmpty()) Text("No available dates yet.", color = MutedText)
+        dates.sorted().forEach { date ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(dateFormat.format(date), modifier = Modifier.weight(1f))
+                Text(dateFormat.format(date), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 if (enabled) {
-                    TextButton(onClick = {onDatesChange(dates.filter {dayKey(it) != dayKey(date)})}) {
-                        Text("Remove")
+                    TextButton(onClick = { onDatesChange(dates.filter { dayKey(it) != dayKey(date) }) }) {
+                        Text("Remove", color = DangerRed)
                     }
                 }
             }
         }
         if (enabled) {
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { removing = false; showPicker = true }) { Text("Add available dates") }
-                OutlinedButton(onClick = {
-                    removing = true; showPicker = true
-                }) { Text("Mark unavailable") }
+                OutlineOrangeButton("Add available dates", { removing = false; showPicker = true }, Modifier.weight(1f))
+                OutlineOrangeButton("Mark unavailable", { removing = true; showPicker = true }, Modifier.weight(1f))
             }
-                if (dates.isNotEmpty()) {
-                    TextButton(onClick = { onDatesChange(emptyList()) }) { Text("Clear all") }
-                }
+            if (dates.isNotEmpty()) {
+                TextButton(onClick = { onDatesChange(emptyList()) }) { Text("Clear all", color = DangerRed) }
             }
         }
-
-
-
-if (showPicker) {
-    DatePickerDialog(
-        onDismissRequest = { showPicker = false },
-        confirmButton = {
-            TextButton(
-                enabled = rangeState.selectedStartDateMillis != null,
-                onClick = {
-                    val start = rangeState.selectedStartDateMillis
-                    val end = rangeState.selectedEndDateMillis ?: start
-                    if (start != null && end != null) {
-                        onDatesChange(
-                            if (removing) removeDayRange(dates, start, end)
-                            else addDayRange(dates, start, end)
-                        )
-                    }
-                    showPicker = false
-                }
-            ) { Text(if (removing) "Make unavailable" else "Add") }
-        },
-        dismissButton = {
-            TextButton(onClick = { showPicker = false }) { Text("Cancel") }
-        }
-    ) {
-        DateRangePicker(state = rangeState, modifier = Modifier.weight(1f))
     }
-}
+
+    if (showPicker) {
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(
+                    enabled = rangeState.selectedStartDateMillis != null,
+                    onClick = {
+                        val start = rangeState.selectedStartDateMillis
+                        val end = rangeState.selectedEndDateMillis ?: start
+                        if (start != null && end != null) {
+                            onDatesChange(
+                                if (removing) removeDayRange(dates, start, end)
+                                else addDayRange(dates, start, end)
+                            )
+                        }
+                        showPicker = false
+                    }
+                ) { Text(if (removing) "Make unavailable" else "Add", color = BrandOrangeDark) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("Cancel", color = Charcoal) }
+            }
+        ) {
+            DateRangePicker(state = rangeState, modifier = Modifier.weight(1f))
+        }
+    }
 }
 
 fun addDayRange(existing: List<Date>, startMillis: Long, endMillis: Long): List<Date> {
     val result = existing.toMutableList()
-    val keys = existing.map {dayKey(it)}.toMutableSet()
+    val keys = existing.map { dayKey(it) }.toMutableSet()
     val last = combineDateAndTime(endMillis, 0, 0)
-    val day = Calendar.getInstance().apply {time = combineDateAndTime(startMillis,0,0)}
+    val day = Calendar.getInstance().apply { time = combineDateAndTime(startMillis, 0, 0) }
     while (!day.time.after(last)) {
         val key = dayKey(day.time)
         if (key !in keys) {
@@ -455,22 +465,22 @@ fun addDayRange(existing: List<Date>, startMillis: Long, endMillis: Long): List<
 }
 
 fun removeDayRange(existing: List<Date>, startMillis: Long, endMillis: Long): List<Date> {
-    val first = dayKey(combineDateAndTime(startMillis,0,0))
-    val last = dayKey(combineDateAndTime(endMillis,0,0))
-    return existing.filter {dayKey(it) !in first..last}
+    val first = dayKey(combineDateAndTime(startMillis, 0, 0))
+    val last = dayKey(combineDateAndTime(endMillis, 0, 0))
+    return existing.filter { dayKey(it) !in first..last }
 }
 
-fun imageUriToBase64(context: Context, uri: Uri , maxSize: Int = 800) : String? {
+fun imageUriToBase64(context: Context, uri: Uri, maxSize: Int = 800): String? {
     return try {
-        val original = context.contentResolver.openInputStream(uri)?.use {BitmapFactory.decodeStream(it)}
+        val original = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
             ?: return null
-        val scale = minOf(1f, maxSize.toFloat()/maxOf(original.width, original.height))
+        val scale = minOf(1f, maxSize.toFloat() / maxOf(original.width, original.height))
         val resized = Bitmap.createScaledBitmap(
             original,
             (original.width * scale).toInt().coerceAtLeast(1),
             (original.height * scale).toInt().coerceAtLeast(1),
             true
-            )
+        )
         val out = ByteArrayOutputStream()
         resized.compress(Bitmap.CompressFormat.JPEG, 70, out)
         "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
@@ -487,14 +497,3 @@ fun base64ToBitmap(data: String): Bitmap? {
         null
     }
 }
-
-
-
-
-
-
-
-
-
-
-

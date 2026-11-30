@@ -5,58 +5,43 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.campsitelotterysystem.controller.CampsiteController
 import com.example.campsitelotterysystem.controller.LotteryController
+import com.example.campsitelotterysystem.controller.NotificationController
+import com.example.campsitelotterysystem.db.FirestoreCampsiteDB
 import com.example.campsitelotterysystem.db.FirestoreLotteryDB
+import com.example.campsitelotterysystem.db.FirestoreNotificationDB
 import com.example.campsitelotterysystem.db.FirestoreUserDB
 import com.example.campsitelotterysystem.db.getCurrentUserId
+import com.example.campsitelotterysystem.model.Campsite
 import com.example.campsitelotterysystem.model.Lottery
-import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
+import com.example.campsitelotterysystem.ui.components.*
+import com.example.campsitelotterysystem.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.Alignment
-import com.example.campsitelotterysystem.controller.CampsiteController
-import com.example.campsitelotterysystem.db.FirestoreCampsiteDB
-import com.example.campsitelotterysystem.model.Campsite
-import com.example.campsitelotterysystem.controller.NotificationController
-import com.example.campsitelotterysystem.db.FirestoreNotificationDB
 
 /**
- * Purpose: The owner's screen for creating, viewing, and editing a lottery (#15, #17, #32, #16, #33, #34, #18, #111).
+ * Purpose: The owner's "Lottery & Waitlist" screen for creating, viewing, and editing a lottery
+ * (US 02.04.01 - 02.04.07; #15, #17, #32, #16, #33, #34, #18, #111).
  * Role: Opened by the Manage Lottery button with EXTRA_CAMPSITE_ID. The owner can add more of their
  * campsites, or other owners' campsites to make a pooled lottery (#111), and edit it until registration ends.
  * Sends the lottery to LotteryController, shows the result, and invites the other owners whose campsites
@@ -75,27 +60,23 @@ class LotteryEditActivity : ComponentActivity() {
         val campsiteId = intent.getStringExtra(EXTRA_CAMPSITE_ID)
         setContent {
             CampsiteLotterySystemTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    LotteryEditScreen(
-                        campsiteId = campsiteId,
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+                LotteryEditScreen(campsiteId = campsiteId, onBack = { finish() })
             }
         }
     }
-
 }
+
 /**
- * Shows the owner's lottery screen for a campsite (#15, #17, #32, #16, #33, #34, #18, #111).
+ * Shows the owner's lottery screen for a campsite.
  * If the campsite has no lottery, the owner fills in the form and publishes one.
  * If it has one, the screen shows its details, with an Edit Lottery button until registration ends.
  *
  * @param campsiteId the campsite the lottery is for, or null if none was given
  * @param modifier layout changes from the screen that shows this one
+ * @param onBack called by the header's back button; no back button when null
  */
 @Composable
-fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
+fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val ownerId = remember { getCurrentUserId(context) }
     var numberOfWinners by remember { mutableStateOf("") }
@@ -116,6 +97,7 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
     var takenCampsiteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedCampsiteIds by remember { mutableStateOf(setOfNotNull(campsiteId)) }
     var isEditing by remember { mutableStateOf(false) }
+
     LaunchedEffect(campsiteId) {
         if (campsiteId != null) {
             lotteryController.getLotteryForCampsite(
@@ -123,12 +105,10 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
                 onSuccess = { lottery ->
                     savedLottery = lottery
                     isLoading = false
-
                 },
                 onFailure = { error ->
                     statusMessage = "Could not load: ${error.message}"
                     isLoading = false
-
                 }
             )
         }
@@ -169,193 +149,263 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
         )
     }
 
+    fun publish() {
+        val lottery = Lottery(
+            ownerId = ownerId,
+            campsiteIds = selectedCampsiteIds.toList(),
+            registrationStartDate = registrationStart!!,
+            registrationEndDate = registrationEnd!!,
+            bookingStartDate = bookingStart!!,
+            bookingEndDate = bookingEnd!!,
+            numberOfWinners = numberOfWinners.toIntOrNull() ?: 0,
+            // #34: blank means no limit. Anything that isn't a whole number becomes 0, so it shows an error.
+            waitlistCapacity = if (waitlistCapacity.isBlank()) null else waitlistCapacity.trim().toIntOrNull() ?: 0
+        )
+        isSaving = true
+        val saved = savedLottery
+        if (isEditing && saved != null) {
+            // #33: save the owner's changes to the existing lottery.
+            lotteryController.editLotteryListing(
+                saved,
+                lottery,
+                Date(),
+                onSuccess = { updated ->
+                    savedLottery = updated
+                    isEditing = false
+                    isSaving = false
+                    inviteOtherOwners(updated, saved.campsiteIds)
+                    statusMessage = "Changes saved."
+                },
+                onInvalid = { errors ->
+                    statusMessage = errors.joinToString("\n")
+                    isSaving = false
+                },
+                onFailure = { error ->
+                    statusMessage = "Could not save changes: ${error.message}"
+                    isSaving = false
+                }
+            )
+        } else {
+            lotteryController.createLotteryListing(
+                lottery,
+                onSuccess = { id ->
+                    statusMessage = "Saved lottery: $id"
+                    savedLottery = lottery.copy(id = id)
+                    isSaving = false
+                    inviteOtherOwners(lottery.copy(id = id), emptyList())
+                },
+                onInvalid = { errors ->
+                    statusMessage = errors.joinToString("\n")
+                    isSaving = false
+                },
+                onFailure = { error ->
+                    statusMessage = "Could not save: ${error.message}"
+                    isSaving = false
+                }
+            )
+        }
+    }
 
     val formIsFilled = numberOfWinners.isNotBlank() &&
             registrationStart != null && registrationEnd != null &&
             bookingStart != null && bookingEnd != null
 
-    Column(
+    AppPage(
+        title = "Lottery & Waitlist",
+        subtitle = "Create a draw or update its settings. " +
+                lotteryController.campsiteNames(listOfNotNull(campsiteId), ownerCampsites).joinToString(),
+        onBack = onBack,
         modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
     ) {
-        Text(text = "Lottery for campsite: ${lotteryController.campsiteNames(listOfNotNull(campsiteId), ownerCampsites).joinToString()}")
-        if (isLoading) {
-            Text("Loading...")
-        }
-        if (!isLoading && (savedLottery == null || isEditing)) {
-            // #16: the owner picks which of their campsites go in this lottery.
-            Text("Your campsites", style = MaterialTheme.typography.titleMedium)
-            ownerCampsites.forEach { campsite ->
-                val isThisCampsite = campsite.id == campsiteId
-                // #33: when editing, this lottery's own campsites aren't "taken".
-                val inThisLottery = campsite.id in (savedLottery?.campsiteIds ?: emptyList())
-                val isTaken = campsite.id in takenCampsiteIds && !inThisLottery
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = campsite.id in selectedCampsiteIds,
-                        enabled = !isThisCampsite && !isTaken,
-                        onCheckedChange = { checked ->
-                            selectedCampsiteIds = if (checked) selectedCampsiteIds + campsite.id else selectedCampsiteIds - campsite.id
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+                .navigationBarsPadding()
+                .imePadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (isLoading) LoadingRow()
+
+            if (!isLoading && (savedLottery == null || isEditing)) {
+                // #16: the owner picks which campsites go in this lottery.
+                SectionCard("Campsites · single or pooled") {
+                    val thisLotteryIds = savedLottery?.campsiteIds ?: emptyList()
+                    CampsiteCheckGrid(
+                        campsites = ownerCampsites,
+                        selectedIds = selectedCampsiteIds,
+                        isLocked = { it.id == campsiteId },
+                        isTaken = { it.id in takenCampsiteIds && it.id !in thisLotteryIds },
+                        onToggle = { id, checked ->
+                            selectedCampsiteIds = if (checked) selectedCampsiteIds + id else selectedCampsiteIds - id
                         }
                     )
-                    Text(
-                        when {
-                            isThisCampsite -> "${campsite.name} (this campsite)"
-                            isTaken -> "${campsite.name} (already in a lottery)"
-                            else -> campsite.name
-                        }
-                    )
-                }
-            }
-
-            // #111: the owner can also add other owners' campsites to make a pooled lottery.
-            if (otherCampsites.isNotEmpty()) {
-                Text("Campsites from other owners", style = MaterialTheme.typography.titleMedium)
-                otherCampsites.forEach { campsite ->
-                    val inThisLottery = campsite.id in (savedLottery?.campsiteIds ?: emptyList())
-                    val isTaken = campsite.id in takenCampsiteIds && !inThisLottery
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = campsite.id in selectedCampsiteIds,
-                            enabled = !isTaken,
-                            onCheckedChange = { checked ->
-                                selectedCampsiteIds = if (checked) selectedCampsiteIds + campsite.id else selectedCampsiteIds - campsite.id
-                            }
-                        )
-                        Text(if (isTaken) "${campsite.name} (already in a lottery)" else campsite.name)
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = numberOfWinners,
-                onValueChange = { numberOfWinners = it },
-                label = { Text("Number of winners") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-            // #34: optional limit on the waitlist. Leave it blank for no limit.
-            OutlinedTextField(
-                value = waitlistCapacity,
-                onValueChange = { waitlistCapacity = it },
-                label = { Text("Waitlist capacity (optional)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-            DateTimeField("Registration start", registrationStart) { registrationStart = it }
-            DateTimeField("Registration end", registrationEnd) { registrationEnd = it }
-            DateTimeField("Booking start", bookingStart) { bookingStart = it }
-            DateTimeField("Booking end", bookingEnd) { bookingEnd = it }
-            Button(
-                enabled = formIsFilled && !isSaving,
-                onClick = {
-                    val lottery = Lottery(
-                        ownerId = ownerId,
-                        campsiteIds = selectedCampsiteIds.toList(),
-                        registrationStartDate = registrationStart!!,
-                        registrationEndDate = registrationEnd!!,
-                        bookingStartDate = bookingStart!!,
-                        bookingEndDate = bookingEnd!!,
-                        numberOfWinners = numberOfWinners.toIntOrNull() ?: 0,
-                        // #34: blank means no limit. Anything that isn't a whole number becomes 0, so it shows an error.
-                        waitlistCapacity = if (waitlistCapacity.isBlank()) null else waitlistCapacity.trim().toIntOrNull() ?: 0
-                    )
-                    isSaving = true
-                    val saved = savedLottery
-                    if (isEditing && saved != null) {
-                        // #33: save the owner's changes to the existing lottery.
-                        lotteryController.editLotteryListing(
-                            saved,
-                            lottery,
-                            Date(),
-                            onSuccess = { updated ->
-                                savedLottery = updated
-                                isEditing = false
-                                isSaving = false
-                                inviteOtherOwners(updated, saved.campsiteIds)
-                                statusMessage = "Changes saved."
-                            },
-                            onInvalid = { errors ->
-                                statusMessage = errors.joinToString("\n")
-                                isSaving = false
-                            },
-                            onFailure = { error ->
-                                statusMessage = "Could not save changes: ${error.message}"
-                                isSaving = false
-                            }
-                        )
-                    } else {
-                        lotteryController.createLotteryListing(
-                            lottery,
-                            onSuccess = { id ->
-                                statusMessage = "Saved lottery: $id"
-                                savedLottery = lottery.copy(id = id)
-                                isSaving = false
-                                inviteOtherOwners(lottery.copy(id = id), emptyList())
-                            },
-                            onInvalid = { errors ->
-                                statusMessage = errors.joinToString("\n")
-                                isSaving = false
-                            },
-                            onFailure = { error ->
-                                statusMessage = "Could not save: ${error.message}"
-                                isSaving = false
+                    // #111: other owners' campsites for a pooled lottery.
+                    if (otherCampsites.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Campsites from other owners", style = MaterialTheme.typography.labelMedium, color = MutedText)
+                        Spacer(Modifier.height(6.dp))
+                        CampsiteCheckGrid(
+                            campsites = otherCampsites,
+                            selectedIds = selectedCampsiteIds,
+                            isLocked = { false },
+                            isTaken = { it.id in takenCampsiteIds && it.id !in thisLotteryIds },
+                            onToggle = { id, checked ->
+                                selectedCampsiteIds = if (checked) selectedCampsiteIds + id else selectedCampsiteIds - id
                             }
                         )
                     }
                 }
-            ) {
-                Text(if (isEditing) "Save Changes" else "Publish Lottery Listing")
-            }
-            if (isEditing) {
-                OutlinedButton(onClick = {
-                    isEditing = false
-                    statusMessage = ""
-                }) {
-                    Text("Cancel")
+
+                SectionCard("Registration") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DateTimeField("Registration Start", registrationStart, Modifier.weight(1f)) { registrationStart = it }
+                        DateTimeField("Registration End", registrationEnd, Modifier.weight(1f)) { registrationEnd = it }
+                    }
                 }
-            }
-        }
-        Text(text = statusMessage)
-        savedLottery?.takeIf { !isEditing }?.let { saved ->
-            // #111: look up names in every campsite, so other owners' campsites show by name too.
-            Text("Campsites: ${lotteryController.pooledCampsiteNames(saved.campsiteIds, ownerCampsites + otherCampsites, ownerId).joinToString(", ")}")
-            Text("Number of winners: ${saved.numberOfWinners}")
-            Text("Waitlist capacity: ${saved.waitlistCapacity ?: "No limit"}")
-            Text("Registration: ${formatDateTime(saved.registrationStartDate)} to ${formatDateTime(saved.registrationEndDate)}")
-            Text("Booking: ${formatDateTime(saved.bookingStartDate)} to ${formatDateTime(saved.bookingEndDate)}")
-            Button(onClick = {
-                context.startActivity(
-                    Intent(context, LotteryManagementActivity::class.java)
-                        .putExtra(LotteryManagementActivity.EXTRA_CAMPSITE_ID, campsiteId)
+
+                SectionCard("Booking Available Period") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DateTimeField("Booking Start", bookingStart, Modifier.weight(1f)) { bookingStart = it }
+                        DateTimeField("Booking End", bookingEnd, Modifier.weight(1f)) { bookingEnd = it }
+                    }
+                }
+
+                SectionCard("Lottery Settings") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppTextField(
+                            numberOfWinners, { numberOfWinners = it }, "Winners to Draw", Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        // #34: optional limit on the waitlist. Leave it blank for no limit.
+                        AppTextField(
+                            waitlistCapacity, { waitlistCapacity = it }, "Capacity (optional)", Modifier.weight(1f),
+                            placeholder = "Unlimited",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                    }
+                }
+
+                Text(
+                    if (isEditing) "Existing lottery: update" else "New lottery: publish",
+                    style = MaterialTheme.typography.labelSmall, color = MutedText
                 )
-            }) {
-                Text("View Waitlist")
-            }
-            // #33: the owner can change the lottery until registration ends.
-            if (saved.canBeEdited(Date())) {
-                OutlinedButton(onClick = {
-                    numberOfWinners = saved.numberOfWinners.toString()
-                    waitlistCapacity = saved.waitlistCapacity?.toString() ?: ""
-                    registrationStart = saved.registrationStartDate
-                    registrationEnd = saved.registrationEndDate
-                    bookingStart = saved.bookingStartDate
-                    bookingEnd = saved.bookingEndDate
-                    selectedCampsiteIds = saved.campsiteIds.toSet()
-                    statusMessage = ""
-                    isEditing = true
-                }) {
-                    Text("Edit Lottery")
+                if (isEditing) {
+                    PrimaryButton(if (isSaving) "Saving..." else "Update Lottery Settings", { publish() },
+                        Modifier.fillMaxWidth(), enabled = formIsFilled && !isSaving)
+                    OutlineOrangeButton("Cancel", { isEditing = false; statusMessage = "" }, Modifier.fillMaxWidth())
+                } else {
+                    PrimaryButton(if (isSaving) "Publishing..." else "Publish Lottery Listing", { publish() },
+                        Modifier.fillMaxWidth(), enabled = formIsFilled && !isSaving)
                 }
-            } else {
-                Text("This lottery can't be changed because registration has ended.")
+            }
+
+            if (statusMessage.isNotEmpty()) {
+                Text(statusMessage, style = MaterialTheme.typography.bodySmall, color = Charcoal)
+            }
+
+            savedLottery?.takeIf { !isEditing }?.let { saved ->
+                SectionCard("Current lottery", trailing = {
+                    if (isRegistrationOpen(saved, Date())) StatusChip("Registration open")
+                    else StatusChip(saved.status.ifBlank { "Scheduled" }.replaceFirstChar { it.uppercase() }, BlockedGrey, MutedText)
+                }) {
+                    // #111: look up names in every campsite, so other owners' campsites show by name too.
+                    InfoRow("Campsites", lotteryController.pooledCampsiteNames(saved.campsiteIds, ownerCampsites + otherCampsites, ownerId).joinToString(", "))
+                    InfoRow("Winners to draw", saved.numberOfWinners.toString())
+                    InfoRow("Waitlist capacity", saved.waitlistCapacity?.toString() ?: "Unlimited")
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LabeledValueBox("Registration Start", formatDateTime(saved.registrationStartDate), Modifier.weight(1f))
+                        LabeledValueBox("Registration End", formatDateTime(saved.registrationEndDate), Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LabeledValueBox("Booking Start", formatDateTime(saved.bookingStartDate), Modifier.weight(1f))
+                        LabeledValueBox("Booking End", formatDateTime(saved.bookingEndDate), Modifier.weight(1f))
+                    }
+                }
+                PrimaryButton("View Waitlist & Winners", {
+                    context.startActivity(
+                        Intent(context, LotteryManagementActivity::class.java)
+                            .putExtra(LotteryManagementActivity.EXTRA_CAMPSITE_ID, campsiteId)
+                    )
+                }, Modifier.fillMaxWidth())
+                // #33: the owner can change the lottery until registration ends.
+                if (saved.canBeEdited(Date())) {
+                    OutlineOrangeButton("Edit Lottery", {
+                        numberOfWinners = saved.numberOfWinners.toString()
+                        waitlistCapacity = saved.waitlistCapacity?.toString() ?: ""
+                        registrationStart = saved.registrationStartDate
+                        registrationEnd = saved.registrationEndDate
+                        bookingStart = saved.bookingStartDate
+                        bookingEnd = saved.bookingEndDate
+                        selectedCampsiteIds = saved.campsiteIds.toSet()
+                        statusMessage = ""
+                        isEditing = true
+                    }, Modifier.fillMaxWidth())
+                } else {
+                    Text("This lottery can't be changed because registration has ended.",
+                        style = MaterialTheme.typography.bodySmall, color = MutedText)
+                }
             }
         }
-
     }
 }
+
+/** Two-column grid of campsite checkboxes, like the storyboard's "Campsites · single or pooled" box. */
+@Composable
+private fun CampsiteCheckGrid(
+    campsites: List<Campsite>,
+    selectedIds: Set<String>,
+    isLocked: (Campsite) -> Boolean,
+    isTaken: (Campsite) -> Boolean,
+    onToggle: (String, Boolean) -> Unit
+) {
+    if (campsites.isEmpty()) {
+        Text("No campsites yet.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        campsites.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                pair.forEach { campsite ->
+                    val locked = isLocked(campsite)
+                    val taken = isTaken(campsite)
+                    val checked = campsite.id in selectedIds
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (checked) BrandOrangeLight else FieldSurface)
+                            .border(1.dp, if (checked) BrandOrange else CardBorder, RoundedCornerShape(8.dp))
+                            .clickable(enabled = !locked && !taken) { onToggle(campsite.id, !checked) }
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            enabled = !locked && !taken,
+                            onCheckedChange = { onToggle(campsite.id, it) },
+                            colors = CheckboxDefaults.colors(checkedColor = BrandOrange, disabledCheckedColor = BrandOrange.copy(alpha = 0.6f))
+                        )
+                        Column {
+                            Text(campsite.name, style = MaterialTheme.typography.labelMedium, maxLines = 2)
+                            when {
+                                locked -> Text("this campsite", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                                taken -> Text("already in a lottery", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            }
+                        }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
 /**
- * A button that lets the owner pick a date, then a time.
- * Shows the label, or the label with the chosen date and time once one is picked.
+ * A box that lets the owner pick a date, then a time (storyboard style: small label, bold value).
  *
  * @param label what the date is for, like "Registration start"
  * @param value the chosen date and time, or null if none is picked yet
@@ -363,15 +413,18 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateTimeField(label: String, value: Date?, onValueChange: (Date) -> Unit) {
+fun DateTimeField(label: String, value: Date?, modifier: Modifier = Modifier, onValueChange: (Date) -> Unit) {
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     val dateState = rememberDatePickerState()
     val timeState = rememberTimePickerState()
 
-    OutlinedButton(onClick = { showDatePicker = true }) {
-        Text(if (value == null) label else "$label: ${formatDateTime(value)}")
-    }
+    LabeledValueBox(
+        label = label,
+        value = if (value == null) "Tap to choose" else formatDateTime(value),
+        modifier = modifier,
+        onClick = { showDatePicker = true }
+    )
 
     if (showDatePicker) {
         DatePickerDialog(
@@ -383,10 +436,10 @@ fun DateTimeField(label: String, value: Date?, onValueChange: (Date) -> Unit) {
                         showDatePicker = false
                         showTimePicker = true
                     }
-                ) { Text("Next") }
+                ) { Text("Next", color = BrandOrangeDark) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel", color = Charcoal) }
             }
         ) {
             DatePicker(state = dateState)
@@ -396,29 +449,25 @@ fun DateTimeField(label: String, value: Date?, onValueChange: (Date) -> Unit) {
     if (showTimePicker) {
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
+            containerColor = CardSurface,
             title = { Text(label) },
             text = { TimePicker(state = timeState) },
             confirmButton = {
                 TextButton(onClick = {
                     val dateMillis = dateState.selectedDateMillis
                     if (dateMillis != null) {
-                        onValueChange(
-                            combineDateAndTime(
-                                dateMillis,
-                                timeState.hour,
-                                timeState.minute
-                            )
-                        )
+                        onValueChange(combineDateAndTime(dateMillis, timeState.hour, timeState.minute))
                     }
                     showTimePicker = false
-                }) { Text("OK") }
+                }) { Text("OK", color = BrandOrangeDark) }
             },
             dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showTimePicker = false }) { Text("Cancel", color = Charcoal) }
             }
         )
     }
 }
+
 /**
  * Joins the date from the date picker with the hour and minute from the time picker.
  * The date picker gives the day in UTC, so the day is read in UTC and then set in local time.
@@ -443,6 +492,7 @@ fun combineDateAndTime(dateMillis: Long, hour: Int, minute: Int): Date {
     )
     return result.time
 }
+
 /**
  * Formats a date for the screen, like "Nov 29, 2026 12:00 AM".
  *

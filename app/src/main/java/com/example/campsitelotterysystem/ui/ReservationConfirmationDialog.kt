@@ -2,27 +2,46 @@ package com.example.campsitelotterysystem.ui
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.campsitelotterysystem.model.Reservation
+import com.example.campsitelotterysystem.ui.components.*
+import com.example.campsitelotterysystem.ui.theme.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
- * Purpose : Displays an on-screen confirmation popup after an entrant confirms a campsite reservation and allows you to download a CSV (US 01.05.01)
- * Role : Shows Booking ID, campsite name and location, check-in/check-out dates, total cost, CSV download, and a "Done" button to dismiss
- * Outstanding issues : none
+ * Purpose : "Reservation Confirmed!" screen shown after an entrant confirms a campsite reservation
+ *           (US 01.05.01, 01.05.02), laid out like the storyboard: booking reference in the orange
+ *           header, a Booking Details card, Download / Export, and Directions / Location.
+ * Role : Full-screen pop-up. Shows Booking ID, campsite name and location, dates, guests, total cost,
+ *        a CSV download, "Open in Maps", and a "Done" button to dismiss.
+ * Outstanding issues : The storyboard's "Send Notification Receipt" button is not built.
  */
 fun saveReservationAsCsv(context: Context, reservation: Reservation, checkIn: String, checkOut: String, cost: String): Boolean {
     // format the CSV string with headers and the actual reservation data
@@ -44,7 +63,7 @@ fun saveReservationAsCsv(context: Context, reservation: Reservation, checkIn: St
                 true
             } else false
         } else {
-            // 3. Fallback for older Android versions
+            // Fallback for older Android versions
             val downloadsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             if (downloadsDir != null) {
                 val file = java.io.File(downloadsDir, "Reservation_${reservation.id}.csv")
@@ -67,83 +86,87 @@ fun ReservationConfirmationDialog(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
-    val sortedDates = remember(reservation.reservedDates) {
-        reservation.reservedDates.sorted()
-    }
+    val sortedDates = remember(reservation.reservedDates) { reservation.reservedDates.sorted() }
 
     val checkInText = sortedDates.firstOrNull()?.let { dateFormat.format(it) } ?: "N/A"
-    val checkOutText = if (sortedDates.size > 1) {
-        dateFormat.format(sortedDates.last())
-    } else {
-        checkInText
-    }
+    val checkOutText = if (sortedDates.size > 1) dateFormat.format(sortedDates.last()) else checkInText
     val formattedCost = String.format(Locale.US, "$%.2f", reservation.totalCost)
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AlertDialog(
-            onDismissRequest = onDone,
-            title = {
-                Text(
-                    text = "Reservation Confirmed!",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
+    Dialog(
+        onDismissRequest = onDone,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            AppPage(
+                title = "Reservation Confirmed!",
+                subtitle = "Booking Reference ID: ${reservation.id}",
+                onBack = onDone,
+                applyStatusBarPadding = false
+            ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Your campsite stay has been booked. Here are your confirmation details:",
-                        style = MaterialTheme.typography.bodyMedium
+                        "Your campsite stay has been booked. Here are your confirmation details:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
                     )
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    SectionCard("Booking Details", trailing = { StatusChip("Confirmed", SuccessGreenLight, SuccessGreen) }) {
+                        Text(reservation.campsiteName, style = MaterialTheme.typography.titleMedium)
+                        Text(reservation.campsiteLocation, style = MaterialTheme.typography.bodySmall, color = MutedText)
+                        Spacer(Modifier.height(8.dp))
+                        InfoRow("Check-in", checkInText)
+                        InfoRow("Check-out", checkOutText)
+                        InfoRow("Nights", sortedDates.size.toString())
+                        InfoRow("Occupancy booked", "${reservation.numberOfGuests} guests")
+                        InfoRow("Total cost", formattedCost)
+                    }
 
-                    Text("Booking ID: ${reservation.id}", fontWeight = FontWeight.SemiBold)
-                    Text("Campsite: ${reservation.campsiteName}")
-                    Text("Location: ${reservation.campsiteLocation}")
-                    Text("Check-in Date: $checkInText")
-                    Text("Check-out Date: $checkOutText")
-                    Text("Total Cost: $formattedCost", fontWeight = FontWeight.SemiBold)
-                }
-            },
-            confirmButton = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Export as CSV button
-                    Button(
-                        onClick = {
+                    SectionCard("Download / Export") {
+                        SuccessButton("Download Confirmation (CSV)", {
                             val success = saveReservationAsCsv(context, reservation, checkInText, checkOutText, formattedCost)
-                            // Display a temporary banner stating success or failure
                             scope.launch {
-                                if (success) {
-                                    snackbarHostState.showSnackbar("CSV saved to Downloads folder!")
-                                } else {
-                                    snackbarHostState.showSnackbar("Failed to save CSV.")
-                                }
+                                snackbarHostState.showSnackbar(
+                                    if (success) "CSV saved to Downloads folder!" else "Failed to save CSV."
+                                )
                             }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Export as CSV")
+                        }, Modifier.fillMaxWidth())
                     }
-                    Button(
-                        onClick = onDone,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Done")
+
+                    SectionCard("Directions / Location") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(90.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFFDDE8D5)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(16.dp).clip(CircleShape).background(BrandOrangeDark))
+                                Spacer(Modifier.height(4.dp))
+                                Text(reservation.campsiteLocation, style = MaterialTheme.typography.labelSmall, color = Charcoal)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlineOrangeButton("Open in Maps", {
+                            val uri = Uri.parse("geo:0,0?q=${Uri.encode("${reservation.campsiteName}, ${reservation.campsiteLocation}")}")
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                                .onFailure { scope.launch { snackbarHostState.showSnackbar("No map app found on this phone.") } }
+                        }, Modifier.fillMaxWidth())
                     }
+
+                    PrimaryButton("Done", onDone, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
                 }
             }
-        )
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-        )
+            SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+        }
     }
 }
