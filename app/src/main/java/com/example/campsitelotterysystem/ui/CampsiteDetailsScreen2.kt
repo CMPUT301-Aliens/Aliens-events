@@ -1,11 +1,16 @@
 package com.example.campsitelotterysystem.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -19,17 +24,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.campsitelotterysystem.model.Campsite
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import com.example.campsitelotterysystem.controller.LotteryController
 import com.example.campsitelotterysystem.db.FirestoreLotteryDB
 import com.example.campsitelotterysystem.db.FirestoreUserDB
 import com.example.campsitelotterysystem.db.LotteryDB
 import com.example.campsitelotterysystem.model.Lottery
+import com.example.campsitelotterysystem.model.Reservation
 import com.example.campsitelotterysystem.model.User
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -63,6 +79,10 @@ fun getTimeUntilLotteryEnd(endDate: Date?) : String {
     else (return "<1 Minute!!")
 
 }
+
+
+
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,6 +128,7 @@ fun CampsiteDetailsScreen2(
             var buttonError by remember {mutableStateOf<Boolean>(false)} //set to true if any error occurs such that lottery loads but button cannot determine correct state
             var isEnrolled by remember {mutableStateOf<Boolean>(false)}
             var isLoading by remember { mutableStateOf<Boolean>(true) }
+            var leavePopUp by remember {mutableStateOf(false)}
 
             var bannerText by remember {mutableStateOf<String>(" ")}
             var isBannerGreen by remember { mutableStateOf<Boolean>(true) }
@@ -206,26 +227,8 @@ fun CampsiteDetailsScreen2(
 
                 //LEAVE BUTTON
                 if (!buttonError and isEnrolled) {
-
-
-                    Button(onClick = {
-                        //attempt to leave lottery
-                        lotteryController.leaveWaitingList(userId,
-                            lottery!!,
-                            onSuccess = {
-                                updateBanner(text = "Successfully unenrolled!", bannerIsGreen = true)
-                                isEnrolled = false
-                            },
-                            onFailure = {
-                                buttonError = true
-                                updateBanner("Unenrolment failed.", false)}
-                        )
-                        lotteryController.getLotteryById(lotteryId = lottery!!.id,
-                            onSuccess = {updatedLottery -> lottery = updatedLottery},
-                            onFailure = {errorMessage = "Could not load lottery. Please go back"
-                                lottery = null})
-
-                    })
+                    Button(onClick = {leavePopUp =true }
+)
 
                     {
                         Text("Leave Lottery")
@@ -234,6 +237,40 @@ fun CampsiteDetailsScreen2(
                     Text("Sorry, an error occurred regarding your registration status. Please return to the prior page and again.")
                 }
 
+                if (leavePopUp) {
+                    AlertDialog(
+                        onDismissRequest = { leavePopUp = false },
+                        title = { Text("Leave waiting list?") },
+                        text = { Text("Are you sure you want to leave this waiting list?") },
+                        dismissButton = { TextButton(onClick = { leavePopUp = false }) { Text("Cancel") } },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                leavePopUp = false
+                                lotteryController.leaveWaitingList(userId,
+                                    lottery!!,
+                                    onSuccess = {
+                                        updateBanner(text = "Successfully unenrolled!", bannerIsGreen = true)
+                                        isEnrolled = false
+                                    },
+                                    onFailure = {
+                                        buttonError = true
+                                        updateBanner("Unenrolment failed.", false)}
+                                )
+                                lotteryController.getLotteryById(lotteryId = lottery!!.id,
+                                    onSuccess = {updatedLottery -> lottery = updatedLottery},
+                                    onFailure = {errorMessage = "Could not load lottery. Please go back"
+                                        lottery = null})
+
+                            })
+                             { Text("Leave Waiting List") }
+                        }
+                    )
+                }
+
+
+
+            }
+
 
 
 
@@ -241,5 +278,5 @@ fun CampsiteDetailsScreen2(
             }
         }
     }
-}
+
 
