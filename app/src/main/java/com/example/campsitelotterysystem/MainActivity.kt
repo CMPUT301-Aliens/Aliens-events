@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
                 // Campsite isn't saveable, so this resets to search after a rotation.
                 var selectedCampsite by remember { mutableStateOf<Campsite?>(null) }
                 var winLottery by remember { mutableStateOf<com.example.campsitelotterysystem.model.Lottery?>(null) }
-                var confirmedReservation by remember { mutableStateOf<Reservation?>(null) }
+                var finishedReservation by remember { mutableStateOf<com.example.campsitelotterysystem.model.Reservation?>(null) }
 
                 when (screen) {
                     AppScreen.WELCOME -> {
@@ -272,17 +272,20 @@ class MainActivity : ComponentActivity() {
                             com.example.campsitelotterysystem.ui.LotteryWinScreen(
                                 lottery = it,
                                 onBack = { winLottery = null; screen = AppScreen.SEARCH },
-                                onReserved = { confirmedReservation = it },   // Esther's dialog opens
+                                onReserved = { res ->
+                                    winLottery = null
+                                    finishedReservation = res
+                                },
                                 onDeclined = { winLottery = null; screen = AppScreen.SEARCH }
                             )
                         }
-                        confirmedReservation?.let { reservation ->
-                            ReservationConfirmationDialog(
-                                reservation = reservation,
+                        finishedReservation?.let { res ->
+                            com.example.campsitelotterysystem.ui.ReservationConfirmationDialog(
+                                reservation = res,
                                 onDone = {
-                                    confirmedReservation = null
-                                    winLottery = null
+                                    finishedReservation = null
                                     screen = AppScreen.SEARCH
+                                    winLottery = null
                                 }
                             )
                         }

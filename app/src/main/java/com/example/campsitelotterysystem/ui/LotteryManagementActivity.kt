@@ -283,7 +283,7 @@ fun LotteryManagementScreen(campsiteId: String?, modifier: Modifier = Modifier) 
                     Text(sendStatus)
                 }
             }
-
+            SentNotificationsSection(ownerId, current.id)
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,7 @@ import com.example.campsitelotterysystem.db.FirestoreCampsiteDB
 import com.example.campsitelotterysystem.db.getCurrentUserId
 import com.example.campsitelotterysystem.model.Campsite
 import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
+import androidx.compose.foundation.layout.Row
 
 
 /**
@@ -90,7 +92,7 @@ fun OwnerDashboardScreen(controller: CampsiteController, ownerId: String, refres
             .padding(24.dp),
         verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.CenterHorizontally
-    ){
+    ) {
         Text(
             text = "My Campsites",
             style = MaterialTheme.typography.headlineMedium
@@ -106,20 +108,20 @@ fun OwnerDashboardScreen(controller: CampsiteController, ownerId: String, refres
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-        if (errorMessages.isNotEmpty()){
+        if (errorMessages.isNotEmpty()) {
             Text(errorMessages)
         }
 
 
         if (campsites.isEmpty()) {
-            Text ("you haven't registered any campsites yet ")
-        }else {
+            Text("you haven't registered any campsites yet ")
+        } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
-            ){
-                items(campsites, key = {campsite -> campsite.id}) { campsite ->
+            ) {
+                items(campsites, key = { campsite -> campsite.id }) { campsite ->
                     Card(
                         onClick = {
                             val intent = Intent(context, CampsiteEditActivity::class.java)
@@ -128,12 +130,12 @@ fun OwnerDashboardScreen(controller: CampsiteController, ownerId: String, refres
                         },
                         modifier = Modifier.fillMaxWidth(),
                         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                    ){
+                    ) {
                         Column(
                             modifier = Modifier
                                 .padding(16.dp)
                                 .fillMaxWidth()
-                        ){
+                        ) {
                             Text(
                                 text = campsite.name,
                                 style = MaterialTheme.typography.titleMedium
@@ -155,14 +157,44 @@ fun OwnerDashboardScreen(controller: CampsiteController, ownerId: String, refres
                             )
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            Button(onClick = {
-                                val intent = Intent(context, LotteryEditActivity::class.java)
-                                intent.putExtra(LotteryEditActivity.EXTRA_CAMPSITE_ID, campsite.id)
-                                context.startActivity(intent)
-                            }){
-                                Text("Manage Lottery")
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    val intent = Intent(context, LotteryEditActivity::class.java)
+                                    intent.putExtra(
+                                        LotteryEditActivity.EXTRA_CAMPSITE_ID,
+                                        campsite.id
+                                    )
+                                    context.startActivity(intent)
+                                }) {
+                                    Text("Manage Lottery")
+                                }
+                                OutlinedButton(onClick = {
+                                    val intent = Intent(context, QRCodeActivity::class.java)
+                                    intent.putExtra(QRCodeActivity.EXTRA_CAMPSITE_ID, campsite.id)
+                                    context.startActivity(intent)
+                                }) {
+                                    Text("QR Code")
+                                }
                             }
-                        }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = {
+                                        val intent =
+                                            Intent(context, OwnerReservationsActivity::class.java)
+                                        intent.putExtra(
+                                            OwnerReservationsActivity.EXTRA_CAMPSITE_ID,
+                                            campsite.id
+                                        )
+                                        context.startActivity(intent)
+                                    }) {
+                                        Text("Reservations & Calendar")
+                                    }
+                                }
+
+                            }
+
                     }
                 }
             }
