@@ -40,8 +40,7 @@ class ReservationController(
                 errors.add("Check-out must be after check-in.")
             }
         } else if (reservation.reservedDates.size >= 2 &&
-            !reservation.reservedDates.last().after(reservation.reservedDates.first())
-        ) {
+            !reservation.reservedDates.max().after(reservation.reservedDates.min())        ) {
             errors.add("Check-out must be after check-in.")
         }
         if (reservation.numberOfGuests < 1) {
