@@ -20,6 +20,8 @@ import com.example.campsitelotterysystem.ui.theme.*
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
+
+
 /**
  * Purpose : Page 2 of the campsite details (US 01.01.06, 01.02.01, 01.13.01): the "Lottery Information"
  *           card with the time left and waitlist size, and the Join / Leave Waiting List button.
