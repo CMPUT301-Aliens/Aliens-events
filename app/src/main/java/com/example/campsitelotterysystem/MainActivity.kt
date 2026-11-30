@@ -3,6 +3,7 @@ package com.example.campsitelotterysystem
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -28,11 +29,9 @@ import com.example.campsitelotterysystem.controller.CampsiteController
 import com.example.campsitelotterysystem.db.FirestoreCampsiteDB
 import com.example.campsitelotterysystem.db.FirestoreLotteryDB
 import com.example.campsitelotterysystem.db.FirestoreUserDB
-import com.example.campsitelotterysystem.db.LotteryDB
 import com.example.campsitelotterysystem.db.getCurrentUserId
 import com.example.campsitelotterysystem.model.Campsite
-import com.example.campsitelotterysystem.model.Lottery
-import com.example.campsitelotterysystem.model.User
+import com.example.campsitelotterysystem.ui.ActiveReservationsScreen
 import com.example.campsitelotterysystem.ui.AdminDashboardActivity
 import com.example.campsitelotterysystem.ui.CampsiteDetailsScreen
 import com.example.campsitelotterysystem.ui.CampsiteSearchScreen
@@ -41,11 +40,12 @@ import com.example.campsitelotterysystem.ui.ProfileScreen
 import com.example.campsitelotterysystem.ui.theme.CampsiteLotterySystemTheme
 import com.example.campsitelotterysystem.ui.PolicyScreen
 import com.example.campsitelotterysystem.ui.WelcomeScreen
-import android.widget.Toast
-import com.example.campsitelotterysystem.ui.ViewIncomingNotifications
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 
-/** Which screen is showing. Waitlists and Bookings are not built yet. */
-private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WAITLISTS, NOTIFICATIONS, WIN }
+/** Which screen is showing. */
+private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WAITLISTS, NOTIFICATIONS, BOOKINGS }
 class MainActivity : ComponentActivity() {
 
     private var screenState by mutableStateOf<AppScreen?>(null)
@@ -73,8 +73,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            var currentUser by remember { mutableStateOf<com.example.campsitelotterysystem.model.User?>(null) }
-            
+            var currentUser by remember {
+                mutableStateOf<com.example.campsitelotterysystem.model.User?>(null)
+            }
+
             androidx.compose.runtime.LaunchedEffect(deviceId) {
                 FirestoreUserDB().getOrCreateUser(
                     deviceId,
@@ -131,7 +133,9 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AppScreen.SEARCH -> {
+
                         val campsite = selectedCampsite
+
                         if (campsite == null) {
                             BackHandler {
                                 if (currentUser?.role == "admin") {
@@ -145,121 +149,375 @@ class MainActivity : ComponentActivity() {
                             Box(Modifier.fillMaxSize().statusBarsPadding()) {
                                 CampsiteSearchScreen(
                                     controller = campsiteController,
-                                    onCampsiteClick = { selectedCampsite = it },
-                                    onOpenProfile = { screen = AppScreen.PROFILE },
+
+                                    onCampsiteClick = {
+                                        selectedCampsite = it
+                                    },
+
+                                    onOpenProfile = {
+                                        screen = AppScreen.PROFILE
+                                    },
+
                                     onOpenWaitlists = {
                                         screen = AppScreen.WAITLISTS
                                     },
-                                    onOpenNotifications = {screen = AppScreen.NOTIFICATIONS}
+                                    onOpenNotifications = {screen = AppScreen.NOTIFICATIONS},
+                                    // OPEN ACTIVE RESERVATIONS
+                                    onOpenBookings = {
+                                        screen = AppScreen.BOOKINGS
+                                    }
                                 )
 
+                                // QR CODE SCANNER BUTTON
+                                ExtendedFloatingActionButton(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                        .padding(90.dp),
+
+                                    onClick = {
+
+                                        val scannerOptions =
+                                            GmsBarcodeScannerOptions.Builder()
+                                                .setBarcodeFormats(
+                                                    Barcode.FORMAT_QR_CODE
+                                                )
+                                                .build()
+
+                                        GmsBarcodeScanning
+                                            .getClient(
+                                                this@MainActivity,
+                                                scannerOptions
+                                            )
+                                            .startScan()
+
+                                            .addOnSuccessListener { barcode ->
+
+                                                val qrValue =
+                                                    barcode.rawValue?.trim()
+
+                                                if (qrValue.isNullOrEmpty()) {
+
+                                                    Toast.makeText(
+                                                        this@MainActivity,
+                                                        "QR code is empty.",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+
+                                                } else {
+
+                                                    campsiteController.getAllCampsites(
+
+                                                        onSuccess = { campsites ->
+
+                                                            val matchedCampsite =
+                                                                campsites.firstOrNull {
+                                                                    it.id == qrValue ||
+                                                                            it.qrCodeData == qrValue
+                                                                }
+
+                                                            if (matchedCampsite != null) {
+
+                                                                selectedCampsite =
+                                                                    matchedCampsite
+
+                                                            } else {
+
+                                                                Toast.makeText(
+                                                                    this@MainActivity,
+                                                                    "No campsite matches this QR code.",
+                                                                    Toast.LENGTH_SHORT
+                                                                ).show()
+                                                            }
+                                                        },
+
+                                                        onFailure = { error ->
+
+                                                            Log.e(
+                                                                "QRScan",
+                                                                "Could not load campsites",
+                                                                error
+                                                            )
+
+                                                            Toast.makeText(
+                                                                this@MainActivity,
+                                                                "Could not load campsite details.",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    )
+                                                }
+                                            }
+
+                                            .addOnCanceledListener {
+                                                Log.d(
+                                                    "QRScan",
+                                                    "QR scanning was cancelled"
+                                                )
+                                            }
+
+                                            .addOnFailureListener { error ->
+
+                                                Log.e(
+                                                    "QRScan",
+                                                    "QR scanning failed",
+                                                    error
+                                                )
+
+                                                Toast.makeText(
+                                                    this@MainActivity,
+                                                    "Unable to scan QR code.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                    }
+                                ) {
+                                    Text("Scan QR")
+                                }
+
+                                // EXISTING TEST BUTTONS
                                 Row(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .navigationBarsPadding()
                                         .padding(16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(8.dp)
                                 ) {
-                                    // Temporary buttons for testing. Remove before the final PR.
+
+                                    // Temporary buttons for testing.
                                     ExtendedFloatingActionButton(
                                         onClick = {
+
                                             val intent = Intent(
                                                 this@MainActivity,
                                                 com.example.campsitelotterysystem.ui.MessageActivity::class.java
                                             ).apply {
-                                                putExtra(com.example.campsitelotterysystem.ui.MessageActivity.EXTRA_RESERVATION_ID, "test-res-101")
-                                                putExtra(com.example.campsitelotterysystem.ui.MessageActivity.EXTRA_RECIPIENT_ID, "test-owner-999")
-                                                putExtra(com.example.campsitelotterysystem.ui.MessageActivity.EXTRA_HEADER_TITLE, "Pine Valley — Owner")
+
+                                                putExtra(
+                                                    com.example.campsitelotterysystem.ui.MessageActivity.EXTRA_RESERVATION_ID,
+                                                    "test-res-101"
+                                                )
+
+                                                putExtra(
+                                                    com.example.campsitelotterysystem.ui.MessageActivity.EXTRA_RECIPIENT_ID,
+                                                    "test-owner-999"
+                                                )
+
+                                                putExtra(
+                                                    com.example.campsitelotterysystem.ui.MessageActivity.EXTRA_HEADER_TITLE,
+                                                    "Pine Valley — Owner"
+                                                )
                                             }
+
                                             startActivity(intent)
                                         }
-                                    ) { Text("Test Chat") }
+                                    ) {
+                                        Text("Test Chat")
+                                    }
 
                                     ExtendedFloatingActionButton(
-                                        onClick = { startActivity(Intent(this@MainActivity, AdminDashboardActivity::class.java)) }
-                                    ) { Text("Admin Dashboard") }
+                                        onClick = {
+                                            startActivity(
+                                                Intent(
+                                                    this@MainActivity,
+                                                    AdminDashboardActivity::class.java
+                                                )
+                                            )
+                                        }
+                                    ) {
+                                        Text("Admin Dashboard")
+                                    }
 
                                     ExtendedFloatingActionButton(
-                                        onClick = { startActivity(Intent(this@MainActivity, OwnerDashboardActivity::class.java)) }
-                                    ) { Text("Owner") }
+                                        onClick = {
+                                            startActivity(
+                                                Intent(
+                                                    this@MainActivity,
+                                                    OwnerDashboardActivity::class.java
+                                                )
+                                            )
+                                        }
+                                    ) {
+                                        Text("Owner")
+                                    }
                                 }
                             }
-                        }else {
+
+                        } else {
+
                             CampsiteDetailsScreen(
                                 campsite = campsite,
                                 userId = deviceId,
-                                onBack = { selectedCampsite = null },
+                                onBack = {
+                                    selectedCampsite = null
+                                },
+
                                 isAdmin = currentUser?.role == "admin",
-                                // allows admin to remove campsite ratings
+
+                                // Allows admin to remove campsite ratings.
                                 onDeleteReview = { review, onComplete, onError ->
-                                    val db = com.example.campsitelotterysystem.db.DBConnector.db
-                                    // delete the review from the Firestore collection
-                                    db.collection("reviews").document(review.id).delete()
+
+                                    val db =
+                                        com.example.campsitelotterysystem.db.DBConnector.db
+
+                                    db.collection("reviews")
+                                        .document(review.id)
+                                        .delete()
+
                                         .addOnSuccessListener {
-                                            val newCount = if (campsite.ratingCount > 1) campsite.ratingCount - 1 else 0
-                                            val newAvg = if (newCount > 0) ((campsite.averageRating * campsite.ratingCount) - review.rating) / newCount else 0.0
-                                            val updatedCampsite = campsite.copy(
-                                                averageRating = newAvg,
-                                                ratingCount = newCount
-                                            )
+
+                                            val newCount =
+                                                if (campsite.ratingCount > 1) {
+                                                    campsite.ratingCount - 1
+                                                } else {
+                                                    0
+                                                }
+
+                                            val newAvg =
+                                                if (newCount > 0) {
+                                                    (
+                                                            (campsite.averageRating *
+                                                                    campsite.ratingCount) -
+                                                                    review.rating
+                                                            ) / newCount
+                                                } else {
+                                                    0.0
+                                                }
+
+                                            val updatedCampsite =
+                                                campsite.copy(
+                                                    averageRating = newAvg,
+                                                    ratingCount = newCount
+                                                )
+
                                             campsiteController.updateCampsite(
                                                 campsite = updatedCampsite,
+
                                                 onSuccess = {
-                                                    selectedCampsite = updatedCampsite
+                                                    selectedCampsite =
+                                                        updatedCampsite
                                                     onComplete()
                                                 },
-                                                onInvalid = { onError("Invalid campsite data") },
-                                                onFailure = { onError(it.message ?: "Failed to update rating") }
+
+                                                onInvalid = {
+                                                    onError("Invalid campsite data")
+                                                },
+
+                                                onFailure = {
+                                                    onError(
+                                                        it.message
+                                                            ?: "Failed to update rating"
+                                                    )
+                                                }
                                             )
                                         }
+
                                         .addOnFailureListener {
-                                            onError(it.message ?: "Failed to delete review")
+                                            onError(
+                                                it.message
+                                                    ?: "Failed to delete review"
+                                            )
                                         }
                                 },
-                                onRateCampsite = { rating, text, onComplete, onError ->
-                                    val db = com.example.campsitelotterysystem.db.DBConnector.db
+
+                                onRateCampsite = {
+                                        rating, text, onComplete, onError ->
+
+                                    val db =
+                                        com.example.campsitelotterysystem.db.DBConnector.db
+
                                     db.collection("reviews")
                                         .whereEqualTo("campsiteId", campsite.id)
                                         .whereEqualTo("reviewerId", deviceId)
                                         .get()
+
                                         .addOnSuccessListener { snapshot ->
+
                                             if (!snapshot.isEmpty) {
-                                                onError("You have already reviewed this campsite.")
+
+                                                onError(
+                                                    "You have already reviewed this campsite."
+                                                )
+
                                             } else {
-                                                val newCount = campsite.ratingCount + 1
-                                                val newAvg = ((campsite.averageRating * campsite.ratingCount) + rating) / newCount
-                                                val updatedCampsite = campsite.copy(
-                                                    averageRating = newAvg,
-                                                    ratingCount = newCount
-                                                )
-                                                val review = com.example.campsitelotterysystem.model.Review(
-                                                    campsiteId = campsite.id,
-                                                    reviewerId = deviceId,
-                                                    rating = rating,
-                                                    text = text,
-                                                    reviewerName = currentUser?.name?.takeIf { it.isNotBlank() } ?: "Anonymous",
-                                                    reviewerProfileImageUrl = currentUser?.profileImageUrl ?: ""
-                                                )
+
+                                                val newCount =
+                                                    campsite.ratingCount + 1
+
+                                                val newAvg =
+                                                    (
+                                                            (campsite.averageRating *
+                                                                    campsite.ratingCount) +
+                                                                    rating
+                                                            ) / newCount
+
+                                                val updatedCampsite =
+                                                    campsite.copy(
+                                                        averageRating = newAvg,
+                                                        ratingCount = newCount
+                                                    )
+
+                                                val review =
+                                                    com.example.campsitelotterysystem.model.Review(
+                                                        campsiteId = campsite.id,
+                                                        reviewerId = deviceId,
+                                                        rating = rating,
+                                                        text = text,
+                                                        reviewerName =
+                                                            currentUser?.name
+                                                                ?.takeIf {
+                                                                    it.isNotBlank()
+                                                                }
+                                                                ?: "Anonymous",
+                                                        reviewerProfileImageUrl =
+                                                            currentUser?.profileImageUrl ?: ""
+                                                    )
+
                                                 db.collection("reviews")
                                                     .add(review)
+
                                                     .addOnSuccessListener {
+
                                                         campsiteController.updateCampsite(
                                                             campsite = updatedCampsite,
+
                                                             onSuccess = {
-                                                                selectedCampsite = updatedCampsite
+                                                                selectedCampsite =
+                                                                    updatedCampsite
                                                                 onComplete()
                                                             },
-                                                            onInvalid = { onError("Invalid campsite data") },
-                                                            onFailure = { onError(it.message ?: "Failed to update") }
+
+                                                            onInvalid = {
+                                                                onError(
+                                                                    "Invalid campsite data"
+                                                                )
+                                                            },
+
+                                                            onFailure = {
+                                                                onError(
+                                                                    it.message
+                                                                        ?: "Failed to update"
+                                                                )
+                                                            }
                                                         )
                                                     }
+
                                                     .addOnFailureListener {
-                                                        onError(it.message ?: "Failed to save review")
+                                                        onError(
+                                                            it.message
+                                                                ?: "Failed to save review"
+                                                        )
                                                     }
                                             }
                                         }
+
                                         .addOnFailureListener {
-                                            onError(it.message ?: "Failed to check existing reviews")
+                                            onError(
+                                                it.message
+                                                    ?: "Failed to check existing reviews"
+                                            )
                                         }
                                 }
                             )
@@ -267,10 +525,12 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AppScreen.PROFILE -> {
+
                         BackHandler {
                             selectedCampsite = null
                             screen = AppScreen.SEARCH
                         }
+
                         ProfileScreen(
                             onOpenSearch = {
                                 selectedCampsite = null
@@ -282,6 +542,7 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+
                     AppScreen.NOTIFICATIONS -> {
                         BackHandler { screen = AppScreen.SEARCH }
                         ViewIncomingNotifications(userId = deviceId, onBack = {screen = AppScreen.SEARCH})
@@ -296,28 +557,21 @@ class MainActivity : ComponentActivity() {
                  }
 
 
-                    AppScreen.WIN -> {
-                        BackHandler { winLottery = null; screen = AppScreen.SEARCH }
-                        winLottery?.let {
-                            com.example.campsitelotterysystem.ui.LotteryWinScreen(
-                                lottery = it,
-                                onBack = { winLottery = null; screen = AppScreen.SEARCH },
-                                onReserved = { res ->
-                                    winLottery = null
-                                    finishedReservation = res
-                                },
-                                onDeclined = { winLottery = null; screen = AppScreen.SEARCH }
-                            )
+
+                    // ACTIVE RESERVATIONS SCREEN
+                    AppScreen.BOOKINGS -> {
+
+                        BackHandler {
+                            screen = AppScreen.SEARCH
                         }
-                        finishedReservation?.let { res ->
-                            com.example.campsitelotterysystem.ui.ReservationConfirmationDialog(
-                                reservation = res,
-                                onDone = {
-                                    finishedReservation = null
-                                    screen = AppScreen.SEARCH
-                                }
-                            )
-                        }
+
+                        ActiveReservationsScreen(
+                            userId = deviceId,
+
+                            onBack = {
+                                screen = AppScreen.SEARCH
+                            }
+                        )
                     }
                 }
             }

@@ -244,6 +244,30 @@ class ReservationController(
         )
     }
 
+
+    // US 01.07.01 - Entrant cancels their own reservation.
+    fun cancelReservation(
+        reservation: Reservation,
+        entrantId: String,
+        onSuccess: () -> Unit,
+        onInvalid: (String) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (entrantId.isBlank() || reservation.entrantId != entrantId) {
+            onInvalid("You can only cancel your own reservations.")
+            return
+        }
+        if (reservation.status != "active") {
+            onInvalid("Only active reservations can be cancelled.")
+            return
+        }
+        reservationDB.updateReservationStatus(
+            reservation.copy(status = "cancelled"),
+            onSuccess,
+            onFailure
+        )
+    }
+
     private fun sendReservationConfirmationNotification(reservation: Reservation) {
         userDB.getUserById(
             reservation.entrantId,
