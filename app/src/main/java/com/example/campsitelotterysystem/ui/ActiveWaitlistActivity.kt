@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +76,7 @@ fun WaitlistRow(
     val lotteryController by remember {mutableStateOf(LotteryController(FirestoreLotteryDB(), FirestoreUserDB()))}
     var primaryCampsite by remember {mutableStateOf<Campsite?>(null)}
     var errorMessage by remember {mutableStateOf("")}
+    var leavePopUp by remember {mutableStateOf(false)}
 
 
     LaunchedEffect(inputLottery.campsiteIds) {
@@ -91,6 +94,7 @@ fun WaitlistRow(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
 
+
             if (primaryCampsite == null) {
                 Text("Could not load this campsite, please try again!")
             }
@@ -98,6 +102,36 @@ fun WaitlistRow(
                 Text("Could not load the lottery for this campsite, please try again!")
             }
             else {
+                if (leavePopUp) {
+                    AlertDialog(
+                        onDismissRequest = { leavePopUp = false },
+                        title = { Text("Leave waiting list?") },
+                        text = { Text("Are you sure you want to leave this waiting list?") },
+                        dismissButton = { TextButton(onClick = { leavePopUp = false }) { Text("Cancel") } },
+                        confirmButton = {
+                            TextButton(onClick = {
+
+                            })
+                            { Text("Leave Waiting List") }
+                        }
+                    )
+                }
+
+
+                val handleExitConfirmation = {
+                    //attempt to leave lottery
+                    lotteryController.leaveWaitingList(
+                        userId,
+                        lottery!!,
+                        onSuccess = {
+                            updateBanner("Successfully unenrolled!", true)
+                            lotteryController.getLotteryById(
+                                lotteryId = lottery!!.id,
+                                onSuccess = { updatedLottery -> lottery = updatedLottery },
+                                onFailure = { errorMessage = "Could not load lottery. "; lottery = null })
+
+                        },
+                        onFailure = { buttonError = true; updateBanner("Unenrolment failed.", false) }) }
 
             // Top section: image + three text lines
             Row(verticalAlignment = Alignment.Top) {
@@ -146,31 +180,10 @@ fun WaitlistRow(
                 var buttonText: String = ""
                 if ((lottery!!.status == "open") and (userId in lottery!!.waitingList)) {
                     statusText = "Open"; buttonText = "Leave"
-
-                    handleButtonPress = {
-                        //attempt to leave lottery
-                        lotteryController.leaveWaitingList(
-                            userId,
-                            lottery!!,
-                            onSuccess = {
-                                updateBanner("Successfully unenrolled!", true)
-                                lotteryController.getLotteryById(
-                                    lotteryId = lottery!!.id,
-                                    onSuccess = { updatedLottery -> lottery = updatedLottery },
-                                    onFailure = {
-                                        errorMessage = "Could not load lottery. "
-                                        lottery = null
-                                    })
-
-                            },
-                            onFailure = {
-                                buttonError = true
-                                updateBanner("Unenrolment failed.", false)
-                            }
-                        )
+                    leavePopUp = true
 
 
-                    }
+
 
 
                 } else if ((lottery!!.status == "open") and (userId !in lottery!!.waitingList)) {
@@ -225,6 +238,8 @@ fun WaitlistRow(
                 if ((buttonText != "No button") and (!buttonError)) {
                     Button(onClick = handleButtonPress) { Text(buttonText) }
                 }
+
+
 
 
 
