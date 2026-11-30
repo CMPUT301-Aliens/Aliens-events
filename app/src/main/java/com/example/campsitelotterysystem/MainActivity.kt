@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 // Campsite isn't saveable, so this resets to search after a rotation.
                 var selectedCampsite by remember { mutableStateOf<Campsite?>(null) }
                 var winLottery by remember { mutableStateOf<com.example.campsitelotterysystem.model.Lottery?>(null) }
+                var finishedReservation by remember { mutableStateOf<com.example.campsitelotterysystem.model.Reservation?>(null) }
 
                 when (screen) {
                     AppScreen.WELCOME -> {
@@ -268,8 +269,20 @@ class MainActivity : ComponentActivity() {
                             com.example.campsitelotterysystem.ui.LotteryWinScreen(
                                 lottery = it,
                                 onBack = { winLottery = null; screen = AppScreen.SEARCH },
-                                onReserved = { winLottery = null; screen = AppScreen.SEARCH }, // #53 will open the confirmation screen
+                                onReserved = { res -> 
+                                    winLottery = null
+                                    finishedReservation = res
+                                },
                                 onDeclined = { winLottery = null; screen = AppScreen.SEARCH }
+                            )
+                        }
+                        finishedReservation?.let { res ->
+                            com.example.campsitelotterysystem.ui.ReservationConfirmationDialog(
+                                reservation = res,
+                                onDone = {
+                                    finishedReservation = null
+                                    screen = AppScreen.SEARCH
+                                }
                             )
                         }
                     }
