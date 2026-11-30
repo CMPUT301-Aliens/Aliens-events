@@ -31,6 +31,7 @@ import com.example.campsitelotterysystem.db.FirestoreLotteryDB
 import com.example.campsitelotterysystem.db.FirestoreUserDB
 import com.example.campsitelotterysystem.db.getCurrentUserId
 import com.example.campsitelotterysystem.model.Campsite
+import com.example.campsitelotterysystem.ui.ActiveReservationsScreen
 import com.example.campsitelotterysystem.ui.AdminDashboardActivity
 import com.example.campsitelotterysystem.ui.CampsiteDetailsScreen
 import com.example.campsitelotterysystem.ui.CampsiteSearchScreen
@@ -43,8 +44,8 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 
-/** Which screen is showing. Waitlists and Bookings are not built yet. */
-private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN }
+/** Which screen is showing. Waitlists are not built yet. */
+private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN, BOOKINGS }
 class MainActivity : ComponentActivity() {
 
     private var screenState by mutableStateOf<AppScreen?>(null)
@@ -195,6 +196,11 @@ class MainActivity : ComponentActivity() {
                                                 ).show()
                                             }
                                         )
+                                    },
+
+                                    // OPEN ACTIVE RESERVATIONS
+                                    onOpenBookings = {
+                                        screen = AppScreen.BOOKINGS
                                     }
                                 )
 
@@ -601,6 +607,22 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+                    }
+
+                    // ACTIVE RESERVATIONS SCREEN
+                    AppScreen.BOOKINGS -> {
+
+                        BackHandler {
+                            screen = AppScreen.SEARCH
+                        }
+
+                        ActiveReservationsScreen(
+                            userId = deviceId,
+
+                            onBack = {
+                                screen = AppScreen.SEARCH
+                            }
+                        )
                     }
                 }
             }
