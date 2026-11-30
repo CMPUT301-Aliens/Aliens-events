@@ -1,6 +1,14 @@
 package com.example.campsitelotterysystem.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -24,15 +34,21 @@ import com.example.campsitelotterysystem.db.getCurrentUserId
 import com.example.campsitelotterysystem.model.User
 import com.example.campsitelotterysystem.ui.components.*
 import com.example.campsitelotterysystem.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Purpose : Entrant "Your Profile & Settings" screen, laid out to match the storyboard.
- *           Edit name, email and phone (US 01.07.03), view the device ID (US 01.09.01),
+ *           Pick a profile image, edit name, email and phone (US 01.07.03), view the device ID (US 01.09.01),
  *           toggle notifications (US 01.10.01) and delete the profile (US 01.08.01).
  * Role :    Loads the current device's user through UserDB and writes changes back.
  *           The menu button opens the same side menu as the search screen.
- * Outstanding issues : Profile image upload is shown but disabled (not built yet).
+ *           The profile image is scaled down to 512 px and saved in the app's private storage
+ *           (profile_image.jpg); deleting the profile also deletes the image.
+ * Outstanding issues : The image is only stored on this phone, so admins cannot moderate it and
+ *                      it does not show next to the entrant's reviews.
  *                      Waitlists and Bookings only show in the menu when the caller passes them.
  *                      onDeleted is a hook for the caller to leave this screen.
  */
@@ -54,6 +70,10 @@ fun ProfileScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    // Profile image: the decoded picture is kept in state so a new pick always refreshes the screen.
+    var profileImage by remember { mutableStateOf<Bitmap?>(null) }
+    var isSavingImage by remember { mutableStateOf(false) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -82,6 +102,25 @@ fun ProfileScreen(
         )
     }
     LaunchedEffect(userId) { loadProfile() }
+    LaunchedEffect(Unit) {
+        profileImage = withContext(Dispatchers.IO) { loadProfileImage(context) }
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            isSavingImage = true
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) { saveProfileImage(context, uri) }
+                isSavingImage = false
+                if (saved != null) {
+                    profileImage = saved
+                    show("Profile image updated.", false)
+                } else {
+                    show("Could not save the selected image.", true)
+                }
+            }
+        }
+    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -111,15 +150,26 @@ fun ProfileScreen(
                     .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Profile image (upload not built yet)
+                // Profile image
                 SectionCard("Profile Image") {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (name.isNotBlank()) {
-                            InitialsAvatar(name, size = 52.dp, background = BrandOrangeLight)
-                        } else {
-                            Box(Modifier.size(52.dp).clip(CircleShape).background(BlockedGrey))
+                        val image = profileImage
+                        when {
+                            image != null -> Image(
+                                bitmap = image.asImageBitmap(),
+                                contentDescription = "Profile image",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(64.dp).clip(CircleShape)
+                            )
+                            name.isNotBlank() -> InitialsAvatar(name, size = 64.dp, background = BrandOrangeLight)
+                            else -> Box(Modifier.size(64.dp).clip(CircleShape).background(BlockedGrey))
                         }
-                        OutlineOrangeButton("Upload / Change Image", {}, Modifier.weight(1f), enabled = false)
+                        OutlineOrangeButton(
+                            if (isSavingImage) "Saving..." else "Upload / Change Image",
+                            { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            Modifier.weight(1f),
+                            enabled = !isSavingImage
+                        )
                     }
                 }
 
@@ -231,6 +281,8 @@ fun ProfileScreen(
                         email = ""
                         phone = ""
                         notificationsEnabled = true
+                        deleteProfileImage(context)
+                        profileImage = null
                         onDeleted()
                         loadProfile()
                         show("Profile deleted.", false)
@@ -255,4 +307,62 @@ internal fun validateProfile(name: String, email: String, phone: String): String
     phone.isNotBlank() && phone.count { it.isDigit() } < 10 ->
         "Phone number needs at least 10 digits."
     else -> null
+}
+
+// ------------------------------------------------------------------------------------
+//                       Profile image storage (app-private, this phone only)
+// ------------------------------------------------------------------------------------
+
+private const val PROFILE_IMAGE_FILE = "profile_image.jpg"
+private const val PROFILE_IMAGE_MAX_SIZE = 512
+
+/** Reads the saved profile image, or null if there is none. Call off the main thread. */
+internal fun loadProfileImage(context: Context): Bitmap? {
+    val file = File(context.filesDir, PROFILE_IMAGE_FILE)
+    return if (file.exists() && file.length() > 0) BitmapFactory.decodeFile(file.absolutePath) else null
+}
+
+/**
+ * Scales the picked image down to at most 512 px, writes it to a temporary file and then swaps it in,
+ * so a failed save never destroys the previous picture. Returns the saved image, or null on failure.
+ * Call off the main thread.
+ */
+internal fun saveProfileImage(context: Context, uri: Uri): Bitmap? {
+    return try {
+        // Read only the size first, then decode at a reduced sample size to avoid running out of memory.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PROFILE_IMAGE_MAX_SIZE) sample *= 2
+
+        val decoded = context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: return null
+        val scale = minOf(1f, PROFILE_IMAGE_MAX_SIZE.toFloat() / maxOf(decoded.width, decoded.height))
+        val resized = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else decoded
+
+        val target = File(context.filesDir, PROFILE_IMAGE_FILE)
+        val temp = File(context.filesDir, "$PROFILE_IMAGE_FILE.tmp")
+        temp.outputStream().use { resized.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        if (!temp.renameTo(target)) {
+            temp.copyTo(target, overwrite = true)
+            temp.delete()
+        }
+        resized
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/** Removes the saved profile image (used when the profile is deleted). */
+internal fun deleteProfileImage(context: Context) {
+    File(context.filesDir, PROFILE_IMAGE_FILE).delete()
 }
