@@ -5,7 +5,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.example.campsitelotterysystem.controller.CampsiteController
 import com.example.campsitelotterysystem.db.CampsiteDB
@@ -19,6 +18,8 @@ import org.junit.Test
  * Purpose : UI tests for register , view and edit.
  * Role : checks types and taps like a real owner from dummy data
  * Outstanding issues : none
+ * Updated for the restyled two-step form (Step 1 details, Step 2 location / photos / policies),
+ * with help from AI - Claude - 2026-11-30.
  */
 
 class CampsiteEditScreenTest {
@@ -98,48 +99,53 @@ class CampsiteEditScreenTest {
     @Test
     fun emptyFormShowsError() {
         val db = DummyCampsiteDB()
-        draw.setContent { CampsiteEditScreen(CampsiteController(db), "owner-1", null, onDone = {})  }
+        draw.setContent { CampsiteEditScreen(CampsiteController(db), "owner-1", null, onDone = {}) }
+        tap("Continue to Step 2")
         tap("Publish Campsite")
 
-        draw.onNodeWithText("Campsite name cannot be blank.", substring = true ).assertExists()
-        assertEquals(0,db.savedData.size)
+        draw.onNodeWithText("Campsite name cannot be blank.", substring = true).assertExists()
+        assertEquals(0, db.savedData.size)
     }
 
     @Test
     fun FilledFormSavesCampsite() {
         val db = DummyCampsiteDB()
-        draw.setContent { CampsiteEditScreen(CampsiteController(db), "owner-1", null, onDone = {})  }
-        type("Campsite name", "Lakeview")
+        draw.setContent { CampsiteEditScreen(CampsiteController(db), "owner-1", null, onDone = {}) }
+        // Step 1: campsite details
+        type("Campsite Name", "Lakeview")
+        type("Maximum Occupancy", "4")
+        type("Category / Tags", "lake, hiking")
+        tap("Continue to Step 2")
+        // Step 2: location, then publish
         type("Location", "Banff")
-        type("Maximum occupancy", "4")
-        type("Tags (required, comma separated)", "lake, hiking")
         tap("Publish Campsite")
 
-        assertEquals(1,db.savedData.size)
-        assertEquals("owner-1",db.savedData[0].ownerId)
+        draw.runOnIdle {
+            assertEquals(1, db.savedData.size)
+            assertEquals("owner-1", db.savedData[0].ownerId)
+        }
     }
 
     @Test
     fun existingCampsiteShowsDetails() {
         val db = DummyCampsiteDB()
         db.savedData.add(existing)
-        draw.setContent { CampsiteEditScreen(CampsiteController(db), "owner-1", "c1", onDone = {})  }
+        draw.setContent { CampsiteEditScreen(CampsiteController(db), "owner-1", "c1", onDone = {}) }
 
         draw.onNodeWithText("Campsite Details").assertIsDisplayed()
-        draw.onNodeWithText("Lakeview").assertIsDisplayed()
-        draw.onNodeWithText("Edit").performScrollTo().assertIsDisplayed()
+        draw.onNodeWithText("Lakeview").performScrollTo().assertIsDisplayed()
+        draw.onNodeWithText("Edit Campsite").performScrollTo().assertIsDisplayed()
     }
-
 
     @Test
     fun editButtonUnlocksPrefilledForm() {
         val db = DummyCampsiteDB()
         db.savedData.add(existing)
-        draw.setContent { CampsiteEditScreen(CampsiteController(db), "owner-1", "c1", onDone = {})  }
+        draw.setContent { CampsiteEditScreen(CampsiteController(db), "owner-1", "c1", onDone = {}) }
 
-        tap("Edit")
+        tap("Edit Campsite")
+        tap("Continue to Step 2")
         draw.onNodeWithText("Update Campsite Details").performScrollTo().assertIsDisplayed()
         draw.onNodeWithText("Cancel").performScrollTo().assertIsDisplayed()
     }
-
 }

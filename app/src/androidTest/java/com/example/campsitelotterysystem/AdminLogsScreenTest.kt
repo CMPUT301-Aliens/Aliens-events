@@ -2,9 +2,12 @@ package com.example.campsitelotterysystem
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.example.campsitelotterysystem.controller.MessageController
@@ -21,8 +24,10 @@ import java.util.Date
 /**
  * Purpose : UI tests for AdminLogsScreen (US 03.08.01 Notification Logs & US 03.12.01 Message Logs).
  * Role : Verifies displaying, filtering, empty/error states for notification logs, and switching
- *        to the Messages tab to inspect message logs and details.
+ *        to the Message Logs tab to inspect message logs and details.
  * Outstanding issues : none
+ * Updated for the restyled "Audit & Logs" screen (Notification Logs | Message Logs tabs, search box,
+ * cards with a type chip, details dialog as label/value rows), with help from AI - Claude - 2026-11-30.
  */
 class AdminLogsScreenTest {
 
@@ -96,6 +101,11 @@ class AdminLogsScreenTest {
         ) = onSuccess(logs)
     }
 
+    /** The logs are in a scrolling list under the tabs and search box. */
+    private fun scrollTo(text: String) {
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
+    }
+
     @Test
     fun notificationsTabDisplaysLogsAndFiltersByQuery() {
         val sampleNotifications = listOf(
@@ -128,29 +138,31 @@ class AdminLogsScreenTest {
             }
         }
 
-        // Notifications tab is selected by default
-        composeRule.onNodeWithText("System Audit Logs").assertIsDisplayed()
-        composeRule.onNodeWithText("Type: WON").assertIsDisplayed()
-        composeRule.onNodeWithText("Sender: owner-banff").assertIsDisplayed()
-        composeRule.onNodeWithText("Recipients: user-101, user-102").assertIsDisplayed()
+        // Notification Logs tab is selected by default
+        composeRule.onNodeWithText("Audit & Logs").assertIsDisplayed()
+
+        scrollTo("Congrats! You won the Pine Lake lottery.")
         composeRule.onNodeWithText("Congrats! You won the Pine Lake lottery.").assertIsDisplayed()
+        composeRule.onNodeWithText("Won").assertIsDisplayed()
+        composeRule.onNodeWithText("owner-banff").assertIsDisplayed()
+        composeRule.onNodeWithText("Sent to 2 recipient(s)").assertIsDisplayed()
+        composeRule.onNodeWithText("user-101, user-102").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Type: CANCELLATION").assertIsDisplayed()
-        composeRule.onNodeWithText("Sender: system").assertIsDisplayed()
+        scrollTo("Your campsite reservation was cancelled.")
         composeRule.onNodeWithText("Your campsite reservation was cancelled.").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancellation").assertIsDisplayed()
+        composeRule.onNodeWithText("system").assertIsDisplayed()
 
-        // Filter by sender / recipient / content / type
-        composeRule.onNodeWithText("Filter by Sender, Recipient, or Content")
-            .performTextInput("owner-banff")
+        // Search by sender / recipient / content / type
+        composeRule.onNodeWithText("Search notifications").performTextInput("owner-banff")
 
+        scrollTo("Congrats! You won the Pine Lake lottery.")
         composeRule.onNodeWithText("Congrats! You won the Pine Lake lottery.").assertIsDisplayed()
         composeRule.onNodeWithText("Your campsite reservation was cancelled.").assertDoesNotExist()
 
         // Search term with no matches shows empty filter state
-        composeRule.onNodeWithText("Filter by Sender, Recipient, or Content")
-            .performTextClearance()
-        composeRule.onNodeWithText("Filter by Sender, Recipient, or Content")
-            .performTextInput("nonexistent-user")
+        composeRule.onNodeWithText("Search notifications").performTextClearance()
+        composeRule.onNodeWithText("Search notifications").performTextInput("nonexistent-user")
 
         composeRule.onNodeWithText("No notifications match your view.").assertIsDisplayed()
     }
@@ -213,24 +225,29 @@ class AdminLogsScreenTest {
             }
         }
 
-        // Switch from Notifications tab to Messages tab
-        composeRule.onNodeWithText("Messages").performClick()
+        // Switch from Notification Logs to Message Logs
+        composeRule.onNodeWithText("Message Logs").performClick()
 
-        composeRule.onNodeWithText("Reservation ID: res-555").assertIsDisplayed()
+        scrollTo("Reservation res-555")
+        composeRule.onNodeWithText("Reservation res-555").assertIsDisplayed()
         composeRule.onNodeWithText("Bear locker key is at the ranger station.").assertIsDisplayed()
-        composeRule.onNodeWithText("Reservation ID: res-777").assertIsDisplayed()
+        scrollTo("Reservation res-777")
+        composeRule.onNodeWithText("Reservation res-777").assertIsDisplayed()
 
         // Filter by reservation ID
-        composeRule.onNodeWithText("Filter by Sender, Recipient, or Content").performTextInput("res-555")
-        composeRule.onNodeWithText("Reservation ID: res-555").assertIsDisplayed()
-        composeRule.onNodeWithText("Reservation ID: res-777").assertDoesNotExist()
+        composeRule.onNodeWithText("Search messages").performTextInput("res-555")
+        scrollTo("Reservation res-555")
+        composeRule.onNodeWithText("Reservation res-555").assertIsDisplayed()
+        composeRule.onNodeWithText("Reservation res-777").assertDoesNotExist()
 
-        // Tap card to inspect full audit details dialog
+        // Tap card to inspect full audit details dialog (each detail is a label and a value;
+        // "Sender ID" / "Recipient ID" are also the filter box labels, so only their values are checked)
         composeRule.onNodeWithText("Bear locker key is at the ranger station.").performClick()
         composeRule.onNodeWithText("Message Details").assertIsDisplayed()
-        composeRule.onNodeWithText("Message ID: msg-101").assertIsDisplayed()
-        composeRule.onNodeWithText("Sender ID: owner-banff").assertIsDisplayed()
-        composeRule.onNodeWithText("Recipient ID: entrant-avery").assertIsDisplayed()
+        composeRule.onNodeWithText("Message ID").assertIsDisplayed()
+        composeRule.onNodeWithText("msg-101").assertIsDisplayed()
+        composeRule.onNodeWithText("owner-banff").assertIsDisplayed()
+        composeRule.onNodeWithText("entrant-avery").assertIsDisplayed()
 
         composeRule.onNodeWithText("Close").performClick()
         composeRule.onNodeWithText("Message Details").assertDoesNotExist()
@@ -247,7 +264,7 @@ class AdminLogsScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("Messages").performClick()
+        composeRule.onNodeWithText("Message Logs").performClick()
         composeRule.onNodeWithText("No messages have been logged yet.").assertIsDisplayed()
     }
 }

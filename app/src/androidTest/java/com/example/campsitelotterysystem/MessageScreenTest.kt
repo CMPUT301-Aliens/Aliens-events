@@ -21,6 +21,8 @@ import java.util.Date
  * Purpose : UI tests for MessageScreen (US 01.14.01 & US 02.12.01)
  * Role : Verifies empty state, thread rendering, sending a new message, and missing reservation ID handling
  * Outstanding issues : none
+ * Updated for the restyled chat (bubbles without sender labels, "Message <name>" box),
+ * with help from AI - Claude - 2026-11-30.
  */
 class MessageScreenTest {
 
@@ -56,10 +58,11 @@ class MessageScreenTest {
         }
     }
 
+    private val title = "Pine Valley — Owner"
+
     @Test
     fun emptyConversationShowsPromptAndDisablesSendUntilTyped() {
-        val fakeDB = FakeMessageDB()
-        val controller = MessageController(fakeDB)
+        val controller = MessageController(FakeMessageDB())
 
         composeRule.setContent {
             MaterialTheme {
@@ -67,13 +70,13 @@ class MessageScreenTest {
                     reservationId = "res-101",
                     currentUserId = "entrant-1",
                     recipientId = "owner-1",
-                    headerTitle = "Pine Valley — Owner",
+                    headerTitle = title,
                     messageController = controller
                 )
             }
         }
 
-        composeRule.onNodeWithText("Pine Valley — Owner").assertIsDisplayed()
+        composeRule.onNodeWithText(title).assertIsDisplayed()
         composeRule.onNodeWithText("No messages yet. Send a message below to start the conversation.").assertIsDisplayed()
         composeRule.onNodeWithText("Send").assertIsNotEnabled()
     }
@@ -100,22 +103,21 @@ class MessageScreenTest {
                     reservationId = "res-101",
                     currentUserId = "entrant-1",
                     recipientId = "owner-1",
-                    headerTitle = "Pine Valley — Owner",
+                    headerTitle = title,
                     messageController = controller
                 )
             }
         }
 
-        composeRule.onNodeWithText("owner-1").assertIsDisplayed()
+        // The owner's message shows as an orange bubble
         composeRule.onNodeWithText("Welcome! Gate code is 4812.").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Write a message...").performTextInput("Thanks, see you Friday!")
+        composeRule.onNodeWithText("Message $title").performTextInput("Thanks, see you Friday!")
         composeRule.onNodeWithText("Send").assertIsEnabled().performClick()
 
         composeRule.onNodeWithText("Message sent.").assertIsDisplayed()
-        composeRule.onNodeWithText("You").assertIsDisplayed()
         composeRule.onNodeWithText("Thanks, see you Friday!").assertIsDisplayed()
-        assertEquals(2, fakeDB.messages.size)
+        composeRule.runOnIdle { assertEquals(2, fakeDB.messages.size) }
     }
 
     @Test
