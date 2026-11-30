@@ -63,6 +63,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import android.content.Intent
 
 
 
@@ -196,8 +197,17 @@ fun OwnerReservationsScreen(campsiteId : String ?, ownerId: String, refreshKey: 
                 showActions = selectedTab == 0,
                 onRejectClick = {reservationToReject = reservation},
                 onMessageClick = {
-                    Toast.makeText(context, "Message is coming soon", Toast.LENGTH_SHORT).show()
-                }
+                    val intent = Intent(context, MessageActivity::class.java).apply {
+                        putExtra(MessageActivity.EXTRA_RESERVATION_ID, reservation.id)
+                        putExtra(MessageActivity.EXTRA_RECIPIENT_ID, reservation.entrantId)
+                        putExtra(
+                            MessageActivity.EXTRA_HEADER_TITLE,
+                            "${guestName[reservation.entrantId] ?: "Guest"} - Guest"
+                        )
+                    }
+                    context.startActivity(intent)
+                    }
+
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -273,14 +283,14 @@ fun MonthCalendar(bookedDays: List<Date>, openDays: List<Date>) {
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = {monthOffset--}) {Text("'")}
+            TextButton(onClick = {monthOffset--}) {Text("<")}
             Text(
                 SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(month.time),
                 modifier = Modifier.weight(1F),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleMedium
                 )
-                TextButton(onClick = {monthOffset++}) {Text("'")}
+                TextButton(onClick = {monthOffset++}) {Text(">")}
         }
                 Row {
                     listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa").forEach{

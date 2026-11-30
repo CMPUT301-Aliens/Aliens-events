@@ -176,6 +176,7 @@ fun OwnerDashboardScreen(controller: CampsiteController, ownerId: String, refres
                                 }) {
                                     Text("QR Code")
                                 }
+                            }
 
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,7 +194,7 @@ fun OwnerDashboardScreen(controller: CampsiteController, ownerId: String, refres
                                 }
 
                             }
-                        }
+
                     }
                 }
             }

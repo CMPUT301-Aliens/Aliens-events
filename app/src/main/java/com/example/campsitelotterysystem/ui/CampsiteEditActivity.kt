@@ -397,7 +397,7 @@ fun AvailableDatesField(dates : List<Date>, enabled : Boolean, onDatesChange: (L
         }
         if (enabled) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { showPicker = true }) { Text("Add available dates") }
+                OutlinedButton(onClick = { removing = false; showPicker = true }) { Text("Add available dates") }
                 OutlinedButton(onClick = {
                     removing = true; showPicker = true
                 }) { Text("Mark unavailable") }

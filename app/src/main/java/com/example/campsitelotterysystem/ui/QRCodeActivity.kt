@@ -44,6 +44,7 @@ import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
 
 
+
 class QRCodeActivity : ComponentActivity(){
     companion object {
         const val EXTRA_CAMPSITE_ID = "campsiteId"
