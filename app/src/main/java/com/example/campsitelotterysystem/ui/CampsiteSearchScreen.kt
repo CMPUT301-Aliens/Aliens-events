@@ -48,6 +48,7 @@ fun CampsiteSearchScreen(
     onOpenProfile: () -> Unit = {},
     onOpenWaitlists: () -> Unit = {},
     onOpenBookings: (() -> Unit)? = null,
+    onOpenNotifications: () -> Unit = {},
     onScanQr: (() -> Unit)? = null
 ) {
     var searchText by remember { mutableStateOf("") }
