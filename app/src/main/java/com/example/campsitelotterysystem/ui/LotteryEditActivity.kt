@@ -52,13 +52,17 @@ import androidx.compose.ui.Alignment
 import com.example.campsitelotterysystem.controller.CampsiteController
 import com.example.campsitelotterysystem.db.FirestoreCampsiteDB
 import com.example.campsitelotterysystem.model.Campsite
+import com.example.campsitelotterysystem.controller.NotificationController
+import com.example.campsitelotterysystem.db.FirestoreNotificationDB
 
 /**
- * Purpose: The owner's screen for creating, viewing, and editing a lottery (#15, #17, #32, #16, #33, #34, #18).
- * Role: Opened by the Manage Lottery button with EXTRA_CAMPSITE_ID. The owner can add more of
- * their campsites to the lottery and edit it until registration ends. Sends the lottery to
- * LotteryController and shows the result. View Waitlist opens LotteryManagementActivity.
+ * Purpose: The owner's screen for creating, viewing, and editing a lottery (#15, #17, #32, #16, #33, #34, #18, #111).
+ * Role: Opened by the Manage Lottery button with EXTRA_CAMPSITE_ID. The owner can add more of their
+ * campsites, or other owners' campsites to make a pooled lottery (#111), and edit it until registration ends.
+ * Sends the lottery to LotteryController, shows the result, and invites the other owners whose campsites
+ * were added. View Waitlist opens LotteryManagementActivity.
  * Outstanding issues: Past dates are only blocked when editing, not when creating a lottery.
+ * There is no inbox screen yet, so the other owners' invites can only be seen in the admin logs.
  */
 class LotteryEditActivity : ComponentActivity() {
     companion object {
@@ -83,7 +87,7 @@ class LotteryEditActivity : ComponentActivity() {
 
 }
 /**
- * Shows the owner's lottery screen for a campsite (#15, #17, #32, #16, #33, #34, #18).
+ * Shows the owner's lottery screen for a campsite (#15, #17, #32, #16, #33, #34, #18, #111).
  * If the campsite has no lottery, the owner fills in the form and publishes one.
  * If it has one, the screen shows its details, with an Edit Lottery button until registration ends.
  *
@@ -106,7 +110,9 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
     val lotteryController = remember { LotteryController(FirestoreLotteryDB(), FirestoreUserDB()) }
     var isSaving by remember { mutableStateOf(false) }
     val campsiteController = remember { CampsiteController(FirestoreCampsiteDB()) }
+    val notificationController = remember { NotificationController(FirestoreNotificationDB()) }
     var ownerCampsites by remember { mutableStateOf<List<Campsite>>(emptyList()) }
+    var otherCampsites by remember { mutableStateOf<List<Campsite>>(emptyList()) }
     var takenCampsiteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedCampsiteIds by remember { mutableStateOf(setOfNotNull(campsiteId)) }
     var isEditing by remember { mutableStateOf(false) }
@@ -128,19 +134,38 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
         }
     }
 
-    // #16: load the owner's campsites, then find which are already in a lottery.
+    // #16, #111: load every campsite, split them into the owner's and other owners',
+    // then find which ones are already in a lottery.
     LaunchedEffect(ownerId) {
-        campsiteController.getOwnerCampsites(
-            ownerId,
+        campsiteController.getAllCampsites(
             onSuccess = { campsites ->
-                ownerCampsites = campsites
+                ownerCampsites = campsites.filter { it.ownerId == ownerId }
+                otherCampsites = lotteryController.otherOwnersCampsites(campsites, ownerId)
                 lotteryController.findCampsitesInALottery(
                     campsites.map { it.id },
                     onSuccess = { taken -> takenCampsiteIds = taken },
-                    onFailure = { error -> statusMessage = "Could not check your campsites: ${error.message}" }
+                    onFailure = { error -> statusMessage = "Could not check the campsites: ${error.message}" }
                 )
             },
-            onFailure = { error -> statusMessage = "Could not load your campsites: ${error.message}" }
+            onFailure = { error -> statusMessage = "Could not load the campsites: ${error.message}" }
+        )
+    }
+
+    // #111: invite the other owners whose campsites were just added to this lottery.
+    fun inviteOtherOwners(lottery: Lottery, previousCampsiteIds: List<String>) {
+        val invite = lotteryController.buildPoolInvite(
+            lottery, previousCampsiteIds, ownerCampsites + otherCampsites, ownerId, Date()
+        ) ?: return
+        lotteryController.getUsers(
+            invite.recipientIds,
+            onSuccess = { owners ->
+                notificationController.sendNotification(
+                    owners, ownerId, invite,
+                    onSuccess = { statusMessage = "Saved. The other owners were notified." },
+                    onFailure = { error -> statusMessage = "Could not notify the other owners: ${error.message}" }
+                )
+            },
+            onFailure = { error -> statusMessage = "Could not notify the other owners: ${error.message}" }
         )
     }
 
@@ -160,7 +185,7 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
         }
         if (!isLoading && (savedLottery == null || isEditing)) {
             // #16: the owner picks which of their campsites go in this lottery.
-            Text("Campsites in this lottery", style = MaterialTheme.typography.titleMedium)
+            Text("Your campsites", style = MaterialTheme.typography.titleMedium)
             ownerCampsites.forEach { campsite ->
                 val isThisCampsite = campsite.id == campsiteId
                 // #33: when editing, this lottery's own campsites aren't "taken".
@@ -181,6 +206,25 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
                             else -> campsite.name
                         }
                     )
+                }
+            }
+
+            // #111: the owner can also add other owners' campsites to make a pooled lottery.
+            if (otherCampsites.isNotEmpty()) {
+                Text("Campsites from other owners", style = MaterialTheme.typography.titleMedium)
+                otherCampsites.forEach { campsite ->
+                    val inThisLottery = campsite.id in (savedLottery?.campsiteIds ?: emptyList())
+                    val isTaken = campsite.id in takenCampsiteIds && !inThisLottery
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = campsite.id in selectedCampsiteIds,
+                            enabled = !isTaken,
+                            onCheckedChange = { checked ->
+                                selectedCampsiteIds = if (checked) selectedCampsiteIds + campsite.id else selectedCampsiteIds - campsite.id
+                            }
+                        )
+                        Text(if (isTaken) "${campsite.name} (already in a lottery)" else campsite.name)
+                    }
                 }
             }
 
@@ -227,6 +271,7 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
                                 savedLottery = updated
                                 isEditing = false
                                 isSaving = false
+                                inviteOtherOwners(updated, saved.campsiteIds)
                                 statusMessage = "Changes saved."
                             },
                             onInvalid = { errors ->
@@ -245,6 +290,7 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
                                 statusMessage = "Saved lottery: $id"
                                 savedLottery = lottery.copy(id = id)
                                 isSaving = false
+                                inviteOtherOwners(lottery.copy(id = id), emptyList())
                             },
                             onInvalid = { errors ->
                                 statusMessage = errors.joinToString("\n")
@@ -271,7 +317,8 @@ fun LotteryEditScreen(campsiteId: String?, modifier: Modifier = Modifier) {
         }
         Text(text = statusMessage)
         savedLottery?.takeIf { !isEditing }?.let { saved ->
-            Text("Campsites: ${lotteryController.campsiteNames(saved.campsiteIds, ownerCampsites).joinToString(", ")}")
+            // #111: look up names in every campsite, so other owners' campsites show by name too.
+            Text("Campsites: ${lotteryController.pooledCampsiteNames(saved.campsiteIds, ownerCampsites + otherCampsites, ownerId).joinToString(", ")}")
             Text("Number of winners: ${saved.numberOfWinners}")
             Text("Waitlist capacity: ${saved.waitlistCapacity ?: "No limit"}")
             Text("Registration: ${formatDateTime(saved.registrationStartDate)} to ${formatDateTime(saved.registrationEndDate)}")
