@@ -14,6 +14,15 @@ import com.example.campsitelotterysystem.model.Reservation
 import java.text.SimpleDateFormat
 import java.util.Locale
 
+/**
+ * Purpose: Displays an entrant's active and past reservations and supports cancellation
+ *          (US 01.06.01, US 01.06.02, US 01.07.01).
+ * Role: Loads the signed-in entrant's reservations through ReservationController and
+ *       provides tabs, booking details, and cancellation confirmation.
+ * Outstanding issues: Cancelled and rejected reservations are categorized separately
+ *       by ReservationController but are not displayed in this entrant screen.
+ */
+
 @Composable
 fun ActiveReservationsScreen(
     userId: String,
@@ -48,6 +57,7 @@ fun ActiveReservationsScreen(
     var cancellationError by remember {
         mutableStateOf<String?>(null)
     }
+    var showCancellationSuccess by remember { mutableStateOf(false) }
 
     fun loadReservations() {
         isLoading = true
@@ -275,6 +285,7 @@ fun ActiveReservationsScreen(
                                 isCancelling = false
                                 reservationToCancel = null
                                 cancellationError = null
+                                showCancellationSuccess = true
 
                                 // Refresh the reservation list.
                                 loadReservations()
@@ -316,6 +327,23 @@ fun ActiveReservationsScreen(
                     }
                 ) {
                     Text("Keep Reservation")
+                }
+            }
+        )
+
+    }
+
+    // US 01.07.01 - Cancellation success confirmation
+    if (showCancellationSuccess) {
+        AlertDialog(
+            onDismissRequest = { showCancellationSuccess = false },
+            title = { Text("Reservation cancelled") },
+            text = {
+                Text("Your reservation has been cancelled successfully.")
+            },
+            confirmButton = {
+                TextButton(onClick = { showCancellationSuccess = false }) {
+                    Text("Done")
                 }
             }
         )

@@ -68,7 +68,15 @@ class ReservationControllerTest {
             reservation: Reservation,
             onSuccess: () -> Unit,
             onFailure: (Exception) -> Unit
-        ) = onSuccess()
+        ) {
+            val index = saved.indexOfFirst { it.id == reservation.id }
+            if (index < 0) {
+                onFailure(IllegalArgumentException("Reservation not found"))
+                return
+            }
+            saved[index] = reservation
+            onSuccess()
+        }
 
         override fun getReservation(
             id: String,
@@ -202,4 +210,139 @@ class ReservationControllerTest {
 
         assertTrue(validationErrors.any { it.contains("accept the campsite rules") })
     }
+
+    @Test
+    fun cancelReservationUpdatesOwnActiveReservationToCancelled() {
+        val resDB = FakeReservationDB()
+        val reservation = Reservation(
+            id = "res-1",
+            entrantId = "user-1",
+            status = "active",
+            checkIn = Date(20_000L),
+            checkOut = Date(30_000L)
+        )
+        resDB.saved.add(reservation)
+
+        val controller = ReservationController(
+            reservationDB = resDB,
+            notificationController = NotificationController(FakeNotificationDB()),
+            userDB = FakeUserDB(null)
+        )
+
+        var succeeded = false
+        controller.cancelReservation(
+            reservation = reservation,
+            entrantId = "user-1",
+            onSuccess = { succeeded = true },
+            onInvalid = { throw AssertionError("Unexpected validation error: $it") },
+            onFailure = { throw it }
+        )
+
+        assertTrue(succeeded)
+        assertEquals("cancelled", resDB.saved.single().status)
+    }
+
+    @Test
+    fun cancelReservationRejectsAnotherEntrantsReservation() {
+        val resDB = FakeReservationDB()
+        val reservation = Reservation(
+            id = "res-2",
+            entrantId = "user-1",
+            status = "active"
+        )
+        resDB.saved.add(reservation)
+
+        val controller = ReservationController(
+            reservationDB = resDB,
+            notificationController = NotificationController(FakeNotificationDB()),
+            userDB = FakeUserDB(null)
+        )
+
+        var validationError: String? = null
+        controller.cancelReservation(
+            reservation = reservation,
+            entrantId = "user-2",
+            onSuccess = { throw AssertionError("Another entrant must not cancel this reservation") },
+            onInvalid = { validationError = it },
+            onFailure = { throw it }
+        )
+
+        assertTrue(validationError?.contains("your own reservations") == true)
+        assertEquals("active", resDB.saved.single().status)
+    }
+
+    @Test
+    fun cancelReservationRejectsNonActiveReservation() {
+        val resDB = FakeReservationDB()
+        val reservation = Reservation(
+            id = "res-3",
+            entrantId = "user-1",
+            status = "past"
+        )
+        resDB.saved.add(reservation)
+
+        val controller = ReservationController(
+            reservationDB = resDB,
+            notificationController = NotificationController(FakeNotificationDB()),
+            userDB = FakeUserDB(null)
+        )
+
+        var validationError: String? = null
+        controller.cancelReservation(
+            reservation = reservation,
+            entrantId = "user-1",
+            onSuccess = { throw AssertionError("A past reservation must not be cancelled") },
+            onInvalid = { validationError = it },
+            onFailure = { throw it }
+        )
+
+        assertTrue(validationError?.contains("Only active reservations") == true)
+        assertEquals("past", resDB.saved.single().status)
+    }
+
+    @Test
+    fun splitReservationStatusSeparatesActivePastCancelledAndRejectedReservations() {
+        val now = Date(10_000L)
+        val reservations = listOf(
+            Reservation(
+                id = "active-1",
+                status = "active",
+                checkIn = Date(20_000L),
+                checkOut = Date(30_000L)
+            ),
+            Reservation(
+                id = "past-by-date",
+                status = "active",
+                checkIn = Date(1_000L),
+                checkOut = Date(9_000L)
+            ),
+            Reservation(
+                id = "past-by-status",
+                status = "past",
+                checkIn = Date(20_000L),
+                checkOut = Date(30_000L)
+            ),
+            Reservation(id = "cancelled-1", status = "cancelled"),
+            Reservation(id = "rejected-1", status = "rejected")
+        )
+
+        val controller = ReservationController(
+            reservationDB = FakeReservationDB(),
+            notificationController = NotificationController(FakeNotificationDB()),
+            userDB = FakeUserDB(null)
+        )
+
+        val result = controller.splitReservationStatus(reservations, now)
+
+        assertEquals(setOf("active-1"), result.active.map { it.id }.toSet())
+        assertEquals(
+            setOf("past-by-date", "past-by-status"),
+            result.past.map { it.id }.toSet()
+        )
+        assertEquals(
+            setOf("cancelled-1", "rejected-1"),
+            result.cancelled.map { it.id }.toSet()
+        )
+    }
+
 }
