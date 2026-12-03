@@ -49,7 +49,7 @@ import java.io.File
  *           (profile_image.jpg); deleting the profile also deletes the image.
  * Outstanding issues : The image is only stored on this phone, so admins cannot moderate it and
  *                      it does not show next to the entrant's reviews.
- *                      Waitlists and Bookings only show in the menu when the caller passes them.
+ *                      Waitlists, Bookings and Notifications only show in the menu when the caller passes them.
  *                      onDeleted is a hook for the caller to leave this screen.
  */
 @Composable
@@ -58,7 +58,8 @@ fun ProfileScreen(
     onDeleted: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenWaitlists: (() -> Unit)? = null,
-    onOpenBookings: (() -> Unit)? = null
+    onOpenBookings: (() -> Unit)? = null,
+    onOpenNotifications: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val userId = remember { getCurrentUserId(context) }
@@ -131,6 +132,7 @@ fun ProfileScreen(
                     add(DrawerItem("Explore / Search", { closeMenu(onOpenSearch) }))
                     if (onOpenWaitlists != null) add(DrawerItem("Waitlists", { closeMenu(onOpenWaitlists) }))
                     if (onOpenBookings != null) add(DrawerItem("Bookings", { closeMenu(onOpenBookings) }))
+                    if (onOpenNotifications != null) add(DrawerItem("Notifications", { closeMenu(onOpenNotifications) }))
                     add(DrawerItem("Profile", { closeMenu() }, selected = true))
                 }
             )
