@@ -44,7 +44,8 @@ fun MyBookingsScreen(
     onOpenSearch: () -> Unit = {},
     onOpenWaitlists: (() -> Unit)? = null,
     onOpenProfile: (() -> Unit)? = null,
-    onOpenCampsite: (Campsite) -> Unit = {}
+    onOpenCampsite: (Campsite) -> Unit = {},
+    onOpenNotifications: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val controller = remember { ReservationController() }
@@ -140,6 +141,7 @@ fun MyBookingsScreen(
                     add(DrawerItem("Explore / Search", { closeMenu(onOpenSearch) }))
                     if (onOpenWaitlists != null) add(DrawerItem("Waitlists", { closeMenu(onOpenWaitlists) }))
                     add(DrawerItem("Bookings", { closeMenu() }, selected = true))
+                    if (onOpenNotifications != null) add(DrawerItem("Notifications", { closeMenu(onOpenNotifications) }))
                     if (onOpenProfile != null) add(DrawerItem("Profile", { closeMenu(onOpenProfile) }))
                 }
             )

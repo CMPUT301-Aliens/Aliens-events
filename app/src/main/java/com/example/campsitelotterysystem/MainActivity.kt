@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import com.example.campsitelotterysystem.controller.CampsiteController
 import com.example.campsitelotterysystem.db.DBConnector
 import com.example.campsitelotterysystem.db.FirestoreCampsiteDB
-import com.example.campsitelotterysystem.db.FirestoreLotteryDB
 import com.example.campsitelotterysystem.db.FirestoreUserDB
 import com.example.campsitelotterysystem.db.getCurrentUserId
 import com.example.campsitelotterysystem.model.Campsite
@@ -46,12 +45,12 @@ private enum class AppScreen { WELCOME, POLICY, SEARCH, PROFILE, WIN, WAITLISTS,
 
 /**
  * Purpose : App entry point. Shows the Welcome screen, then the entrant screens
- *           (search, campsite details, profile, lottery win, my bookings).
+ *           (search, campsite details, profile, waitlists, notifications, lottery win, my bookings).
  * Role : Holds which screen is showing and wires each screen's buttons to the next one.
  *        Owners open OwnerDashboardActivity and admins open AdminMenuActivity. Opening this activity
  *        with START_AS_ENTRANT = true jumps straight to the entrant search screen.
- * Outstanding issues : "Waitlists" opens the win screen for the first won lottery until the
- *                      waitlists screen is built.
+ * Outstanding issues : none known. Waitlists and Notifications open Owen's screens; every entrant
+ *                      menu links to Search, Waitlists, Bookings, Notifications and Profile.
  */
 class MainActivity : ComponentActivity() {
 
@@ -104,26 +103,6 @@ class MainActivity : ComponentActivity() {
                     screen = next
                 }
 
-                /** Opens the win screen for a lottery this device won (until the waitlists screen exists). */
-                fun openWaitlists() {
-                    FirestoreLotteryDB().getLotteriesWithUserInWaitlist(
-                        deviceId,
-                        onSuccess = { list ->
-                            val won = list.firstOrNull { deviceId in it.winners }
-                            if (won != null) {
-                                winLottery = won
-                                screen = AppScreen.WIN
-                            } else {
-                                toast("You have no lottery wins yet.")
-                            }
-                        },
-                        onFailure = {
-                            Log.e("Win", "Could not load lotteries", it)
-                            toast("Could not load your waitlists.")
-                        }
-                    )
-                }
-
                 when (screen) {
                     AppScreen.WELCOME -> WelcomeScreen(
                         onSelectEntrant = { user ->
@@ -157,9 +136,9 @@ class MainActivity : ComponentActivity() {
                                 controller = campsiteController,
                                 onCampsiteClick = { selectedCampsite = it },
                                 onOpenProfile = { goTo(AppScreen.PROFILE) },
-                                onOpenWaitlists = {  goTo(AppScreen.WAITLISTS) },
+                                onOpenWaitlists = { goTo(AppScreen.WAITLISTS) },
                                 onOpenBookings = { goTo(AppScreen.BOOKINGS) },
-                                onOpenNotifications = {goTo(AppScreen.NOTIFICATIONS)},
+                                onOpenNotifications = { goTo(AppScreen.NOTIFICATIONS) },
                                 onScanQr = { startQrScan(campsiteController) { found -> selectedCampsite = found } }
                             )
                         } else {
@@ -187,8 +166,9 @@ class MainActivity : ComponentActivity() {
                         BackHandler { goTo(AppScreen.SEARCH) }
                         ProfileScreen(
                             onOpenSearch = { goTo(AppScreen.SEARCH) },
-                            onOpenWaitlists = { openWaitlists() },
+                            onOpenWaitlists = { goTo(AppScreen.WAITLISTS) },
                             onOpenBookings = { goTo(AppScreen.BOOKINGS) },
+                            onOpenNotifications = { goTo(AppScreen.NOTIFICATIONS) },
                             onDeleted = { goTo(AppScreen.WELCOME) }
                         )
                     }
@@ -217,6 +197,7 @@ class MainActivity : ComponentActivity() {
                             onOpenSearch = { goTo(AppScreen.SEARCH) },
                             onOpenWaitlists = { goTo(AppScreen.WAITLISTS) },
                             onOpenProfile = { goTo(AppScreen.PROFILE) },
+                            onOpenNotifications = { goTo(AppScreen.NOTIFICATIONS) },
                             // Leave a Rating / Book Again open the campsite's details.
                             onOpenCampsite = { found ->
                                 screen = AppScreen.SEARCH
@@ -238,7 +219,9 @@ class MainActivity : ComponentActivity() {
                         com.example.campsitelotterysystem.ui.ActiveWaitListActivity(
                             userId = deviceId,
                             onOpenSearch = { goTo(AppScreen.SEARCH) },
-                            onOpenProfile = { goTo(AppScreen.PROFILE) }
+                            onOpenProfile = { goTo(AppScreen.PROFILE) },
+                            onOpenBookings = { goTo(AppScreen.BOOKINGS) },
+                            onOpenNotifications = { goTo(AppScreen.NOTIFICATIONS) }
                         )
                     }
                 }
